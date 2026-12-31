@@ -33,3 +33,23 @@
 После глитча `48/48 SM` уже активны, но холодный `GFW` прерван (`GFW_BOOT = 0x0000`, `FB_SIZE_MIB = 0x00000000`, нет DevInit / тренировки GDDR6 / WPR2). Чтобы `nvlddmkm.sys` в Windows 11 принял `48 SM` без **Code 43 (`CM_PROB_FAILED_POST_START`)**, нужно довести инициализацию до `GFW_BOOT = 0x03ff` и `FB_SIZE_MIB = 0x2000` (`8192 MiB`) без сброса `G0_STAT = 0x30`:
 - **Вектор A (текущий тест `v2.2.0`):** прямой запуск `FWSEC-DEBUG (0x26E00)` / `FWSEC-PROD (0x35BAC)` на `GSP` Falcon с `DMACTL=0` и командами `0x00 / 0x0E / 0x12` в обход Stage-0 `NVGI`.
 - **Вектор B (если `FWSEC` внутри тоже рубит `SEC_MON = 0x6`):** поиск мягкого окна глитча, открывающего `DSOV=0` без срабатывания `SCPM_MON=1` (`SEC_MON=0`), либо разбор шага `0x11` / ошибки `0x140b` в Stage-0 `NVGI_0`.
+---
+
+## Прорыв №6 (`v2.2.0` на живом железе!) — Первый реальный PL3 (`HSMODE`) запуск `FWSEC` на `GSP` Falcon через PIO с сохранением `48/48 SM`!
+
+Сырой дамп: [`dumps/ga104m_24a0_preos_dump_v2.2.0_gsp_fwsec_hsmode_pass.txt`](../dumps/ga104m_24a0_preos_dump_v2.2.0_gsp_fwsec_hsmode_pass.txt)
+
+Сброс `FALCON_DMACTL (0x11010C) = 0` (`REQUIRE_CTX = 0`) + `FBIF_CTL |= 0x80` в **`v2.2.0`** с первого раза разблокировал запуск `GSP` Falcon на всех **12 прогонах (`S1A..S4C`)**:
+- **`CPUCTL`:** `0x00000010 -> 0x00000000 (RUNNING) -> 500us: 0x00000000 -> 0x00000010 (чистый HALT)`, `saw_run=true` во всех 12 попытках!
+- **Оба образа (`FWSEC-DEBUG @ 0x26E00` и `FWSEC-PROD @ 0x35BAC`) прошли аппаратную проверку RSA-3K BootROM через BAR0 PIO (`IMEMC.SECURE=1`) без sysmem DMA:**
+  - **`SCTL = 0x00003002`** (`HSMODE_TRUE` — полноценный Heavy-Secure PL3!),
+  - **`DMACTL = 0x00000080`** (`SECURE_STAT = 1`),
+  - **`DBG = 0xda550000`** (`PASS`, 1-в-1 как на `COLD_BIOS`!), **`EXCI = 0x00900000`** (1-в-1 как на `COLD_BIOS`!),
+  - **`48/48 SM` (`G0_STAT = 0x30`) полностью сохранились после PL3-выполнения `FWSEC`!**
+- **`FWSEC-DEBUG` реально отработал в PL3 и записал живые регистры:**
+  - `cmd=0x00` (`S1A`/`S2A`): **`PBUS_SW_SCRATCH[05] = 0x00008000`** (1-в-1 с `COLD_BIOS`!), **`BSI_SCRATCH[0x80fc] = 0x00100000`** (бит 20 из `COLD_BIOS = 0x201001bf`), и вышел с точным кодом **`PBUS_SW_SCRATCH[21] (0x1454) = 0x000000ba`** (`NV_VBIOS_FWSECLIC_SCRATCH_INDEX_15`).
+  - `cmd=0x0e` / `0x12` (`S1B/C`, `S2B/C`): записал `SCR[05] = 0x00268000` и `SCR[35] = 0x00260000` (ошибка `0x26` из-за пустого буфера `cmd_in @ DMEM 0x7c0`).
+- **`FWSEC-PROD` (`S3`/`S4`):** также прошёл RSA-3K (`SCTL = 0x3002`, `DBG = 0xda550000`), но вышел сразу без записей в `SCRATCH` (`nz=0`) — вероятно, проверяет `DSOV == 1` (у нас стояло `DSOV = 0`) или `SEC_MON == 0` прямо на входе.
+- **Авто-страховка `ANTI_CODE43_RECOVERY` снова отработала идеально:** `SAFE_STOCK=true GFW=0x03ff FB=0x00002000 (8192 MiB)`, `Gen4 x8`, `ReBAR 8 GiB`, **0 Код 43**.
+
+**Следующий фокус (`v2.3.0`):** расшифровать код **`0x000000ba`** (`SCRATCH[21]`) + проверить подачу `FWSECLIC_READ_VBIOS_DESC` в `DMEM 0x7c0`, восстановление `DSOV=1` перед стартом `FWSEC-PROD`, и предзаполнение `Stage-0` handoff-регистров (`AON[0x8388]`, `SCRATCH[25]`).

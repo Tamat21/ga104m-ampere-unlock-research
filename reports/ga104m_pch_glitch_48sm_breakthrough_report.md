@@ -117,3 +117,35 @@ SPI 0x005000 (RFRD): 44524652 00280003 00009200 0007e600 000c1000 00031000 fffff
 2. **Why `NVGI_1 @ SPI 0x2000` returns `0x0000cc1e` (`MANIFEST_UCODE_ID_ERROR`) in `PROD` mode:** Even with all diffing `NV_FUSE` registers restored (`40/42` matched, `HWCFG2=0x67f7`, `SEC2_UCODE` FPF versions identical to `COLD_BIOS`), `NVGI_1` fails `PHASE 0x07 SANITIZE_MANIFEST` with `0xCC` while `NVGI_0` in `DBG` mode passes `0x0003ff37`. Is `NVGI_1` loaded with a different manifest offset or hardware-gated on `SEC_MON == 0` / `KFUSE_KEYSET`?
 3. **Does `GSP` Falcon HS BootROM (`MOD_SEL = RSA3K`) accept PIO-loaded `IMEMC.SECURE=1` blocks on GA102/GA104 once `DMACTL.REQUIRE_CTX=0`?** `v2.2.0` will answer this directly on real silicon on the very next boot!
 4. **If `FWSEC` (`app=0x45/0x85`) on `GSP` also checks `SEC_MON` (`0x825800 = 0x6`),** can a gentler timing window on `P1PE`/`P1RE` (or PCIe `PERST#` without full `P1PE` rail drop) hit `DSOV=0` *without* tripping `SCPM_MON=1` (`SEC_MON=0`)?
+---
+
+## 6. `v2.2.0` Real-Silicon Breakthrough — First Live PL3 (`HSMODE`) `GSP` `FWSEC` Execution via PIO with `48/48 SM` Intact!
+
+Raw verbatim dump: [`dumps/ga104m_24a0_preos_dump_v2.2.0_gsp_fwsec_hsmode_pass.txt`](../dumps/ga104m_24a0_preos_dump_v2.2.0_gsp_fwsec_hsmode_pass.txt)
+
+Applying the `FALCON_DMACTL (0x11010C) = 0` (`REQUIRE_CTX = 0`) + `FBIF_CTL (0x110624) |= 0x80` + `E218` reset fixes in **`v2.2.0`** immediately unblocked `GSP` Falcon across **all 12 runs (`S1A..S4C`)**:
+
+```text
+[S1A_GSP_DBG_C00] GSP_RESET_FALCON: scrub=true HWCFG2=0x000047ff BCR=0x00000001 CPUCTL=0x00000010 DMACTL=0x1->0x0 FBIF=0x110->0x190 E208=0x00000001 E218=0x08770092
+[S1A_GSP_DBG_C00] GSP_PIO_LOAD: IMEM[0]=0xdead5ec1(sec_ok=true) DMEM[0]=0x00100001(want=0x00100001) pio_ok=true
+[S1A_GSP_DBG_C00] GSP_FWSEC_LAUNCHED: CPUCTL 0x00000010->0x00000000->500us:0x00000000 BROM_RB(PARA=0x5a4 ENG=0x400 UID=0x9 MOD=0x1 BVEC=0x0) HWCFG2=0x000047ff PRIV_SEC_EN=0 G0_STAT=0x30
+[S1A_GSP_DBG_C00] GSP_FWSEC_POST (gfw_ok=false saw_run=true ms=400): GFW=0x0000 FB=0x00000000 CPUCTL=0x00000010 DMACTL=0x00000080 IRQ=0x00000010 SCTL=0x00003002 DBG=0xda550000 MB0=0x00000000 MB1=0x00000000 EXCI=0x00900000 SCR[14/21/25]=0x00000000/0x000000ba/0x00000000 G0_STAT=0x30
+[S1A_GSP_DBG_C00] GSP_PBUS_SCRATCH_NZ: [05]=0x00008000 [21]=0x000000ba
+```
+
+### Exact `v2.2.0` Real-Silicon Matrix (`S1..S4`, 12/12 PL3 `HSMODE` Authenticated!)
+
+| Stage | Image (`SPI`) | Mode & `PRIV` | `cmd` | `CPUCTL` / `SCTL` / `DMACTL` / `DBG` | Live Scratch Writes | `48/48 SM` (`G0_STAT`) |
+|---|---|---|---|---|---|---|
+| **`S1A` / `S2A`** | `FWSEC-DEBUG` (`0x26E00`) | DBG (`0x47ff`), `PRIV=0` & `PRIV=1` | `0x00` | `0x10->0x00->0x10` · **`SCTL=0x3002 (HSMODE)`** · **`DMACTL=0x80 (SECURE_STAT)`** · **`DBG=0xda550000`** · `EXCI=0x00900000` | **`SCR[05]=0x00008000`** (exact match to `COLD_BIOS`!), **`SCR[21] (0x1454) = 0x000000ba`**, **`BSI[0x80fc] = 0x00100000`** (`PRIV=0`) | **`0x30` intact** |
+| **`S1B/C` / `S2B/C`** | `FWSEC-DEBUG` (`0x26E00`) | DBG (`0x47ff`), `PRIV=0` & `PRIV=1` | `0x0e` / `0x12` | Same `SCTL=0x3002 (HSMODE)` · `DBG=0xda550000` | **`SCR[05]=0x00268000`**, **`SCR[35]=0x00260000`**, **`SCR[21]=0x000000ba`** (`0x26` in bits `23:16` = unpopulated `cmd_in` struct error) | **`0x30` intact** |
+| **`S3A..C` / `S4A..C`** | `FWSEC-PROD` (`0x35BAC`) | PROD (`0x47f7`), `PRIV=1` & `PRIV=0` | `0x00` / `0x0e` / `0x12` | Same **`SCTL=0x3002 (HSMODE)`** · **`DMACTL=0x80`** · **`DBG=0xda550000`** · `EXCI=0x00900000` | **`nz=0`** (`PBUS_SCRATCH` & `BSI_SCRATCH` untouched — early bail right after HSMODE entry!) | **`0x30` intact** |
+| **`ANTI_C43`** | Stock recovery | Clean POR | — | `SAFE_STOCK=true` | `GFW=0x03ff`, `FB=0x00002000 (8192 MiB)`, `Gen4 x8`, `ReBAR 8 GiB` | Clean Windows boot (0 Code 43) |
+
+### Key Conclusions from `v2.2.0`
+1. **GA104 Falcon HS BootROM (`MOD_SEL = RSA3K`) 100% accepts BAR0 PIO-loaded `IMEMC.SECURE=1` images** once `DMACTL.REQUIRE_CTX = 0` — zero sysmem DMA required! Both `FWSEC-DEBUG` and `FWSEC-PROD` passed full RSA-3K authentication (`SCTL = 0x00003002 HSMODE_TRUE`, `DMACTL = 0x00000080 SECURE_STAT`, `DBG = 0xda550000`, `EXCI = 0x00900000`).
+2. **`FWSEC-DEBUG` actually ran deep into its own PL3 code with `48/48 SM` (`G0_STAT = 0x30`) preserved**, setting `PBUS_SW_SCRATCH[05] = 0x00008000` (identical to `COLD_BIOS`!) and `BSI_SCRATCH15 (0x80fc) = 0x00100000` (bit 20 of `COLD_BIOS = 0x201001bf`), before exiting cleanly with **`PBUS_SW_SCRATCH[21] (0x1454, NV_VBIOS_FWSECLIC_SCRATCH_INDEX_15) = 0x000000ba`**.
+3. **New Sharpest Question for the Community:** What specific check triggers **`FWSECLIC` error `0x00BA`** in `PBUS_SW_SCRATCH[21] (0x1454)` inside `FWSEC-DEBUG` (`cmd = 0x00`), AND why did `FWSEC-PROD` bail even earlier (`nz=0` scratch writes despite `SCTL=0x3002, DBG=0xda550000`)? Likely candidates:
+   - Missing `DSOV = 1` (both `S3`/`S4` still had `DSOV = 0` — `FWSEC-PROD` may bail immediately if `DSOV == 0` or `SEC_MON == 6`!),
+   - Missing `FWSECLIC_READ_VBIOS_DESC` (`ver=1, size=24, flags=2`) in `cmd_in_buffer @ DMEM 0x7c0` (explaining `0x26` on `cmd=0x0e/0x12`),
+   - Or missing pre-GSP handoff scratch registers normally set by Stage-0 `NVGI` (`PBUS_SW_SCRATCH[25] = 0x00140000`, `AON[0x8388] = 0x00040b8f`, `GFW_BOOT` progress bits) / `SEC_MON = 0x6` check!
