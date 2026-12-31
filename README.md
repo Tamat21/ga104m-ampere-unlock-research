@@ -1,5 +1,24 @@
 # GA104M (`RTX 3070 Ti Laptop`, `10de:24a0`) — Pure-Software Zero-Solder PCH Power-Glitch, Live Volatile `46 -> 48 SM` Unlock, SEC2 BROM / Direct GSP FWSEC & Pre-OS Fuse Research
 
+[![Status](https://img.shields.io/badge/Status-BREAKTHROUGH%20IN%20PROGRESS%20(4%2F5%20Steps%20Proved)-brightgreen?style=for-the-badge)](reports/ga104m_pch_glitch_48sm_breakthrough_report.md)
+[![Silicon](https://img.shields.io/badge/GA104M%20Silicon-46%20%E2%86%92%2048%20SM%20(6144%20CUDA)%20Live%20Volatile-blue?style=for-the-badge)](dumps/ga104m_24a0_preos_dump_v1.0.0_48sm_volatile_unlock.txt)
+[![GSP FWSEC](https://img.shields.io/badge/GSP%20FWSEC-PL3%20HSMODE%20(0x3002)%20via%20PIO%20PASS-orange?style=for-the-badge)](dumps/ga104m_24a0_preos_dump_v2.2.0_gsp_fwsec_hsmode_pass.txt)
+[![Safety](https://img.shields.io/badge/Zero%20Solder%20%7C%20Zero%20OTP%20%7C%20Zero%20Code%2043-SAFE__STOCK%20Verified-success?style=for-the-badge)](dumps/ga104m_24a0_preos_dump_v2.2.0_gsp_fwsec_hsmode_pass.txt)
+
+> [!IMPORTANT]
+> ### BREAKTHROUGH IN PROGRESS — 4 OF 5 MILESTONES PROVED ON REAL CONSUMER AMPERE SILICON (1 FINAL STEP TO FINISH!)
+>
+> We have **already broken the "impossible without hardware VFI/modchip" barrier on consumer Ampere (`GA104M`, RTX 3070 Ti Laptop `10de:24a0`)** using **100% volatile UEFI software**:
+>
+> - [x] **Step 1 — Zero-Solder Power-Glitch (`DSOV=0, PRIV_SEC_EN=0, CRC=0x4555`):** Proved & repeatable (shot-1 hits via PCH GPIO `P1PE`/`P1RE` + `cli`/`rdtsc` ~`3125–3142 us`).
+> - [x] **Step 2 — Live Volatile `46 → 48 SM` (`6,144 CUDA`) Silicon Unlock:** Proved (`G0..G5 STAT = 0x30`, survives PCIe FLR, zero OTP burn, zero SPI flash).
+> - [x] **Step 3 — Signed NVIDIA `SEC2` Stage-0 & `GSP` `FWSEC` PL3 (`HSMODE`) Execution with `48/48 SM` Intact:** Proved! `NVGI_0` passes `SEC2` BROM (`0x0003ff37`), AND in **`v2.2.0`** both `FWSEC-DEBUG (0x26E00)` & `FWSEC-PROD (0x35BAC)` passed GA104 RSA-3K BootROM via BAR0 PIO (`SCTL = 0x3002 HSMODE_TRUE`, `DMACTL = 0x80 SECURE_STAT`, `DBG = 0xda550000 PASS`, `SCR[05] = 0x00008000`, `BSI[0x80fc] = 0x00100000`) while keeping `48/48 SM` intact!
+> - [x] **Step 4 — Safe Zero-Code-43 Windows Fallback (`SAFE_STOCK=true`):** Proved (`GFW=0x03ff, FB=8192 MiB, Gen4 x8, ReBAR 8 GiB`, zero Code 43).
+> - [ ] **Step 5 (NEEDS FINISHING — ACTIVE WORK / HELP WANTED!):** Complete `GFW_BOOT = 0x03ff` + `FB_SIZE_MIB = 0x2000 (8192 MiB)` handoff into Windows without resetting `G0_STAT = 0x30` by resolving **`FWSEC-DEBUG` exit code `0x000000ba` (`PBUS_SW_SCRATCH[21] / 0x1454`)**, testing **`DSOV=1` before `FWSEC-PROD`**, populating **`DMEM 0x7c0` `READ_VBIOS_DESC`**, or decoding **`Stage-0 NVGI_0` `0x0011140b`**.
+>
+> **Collaborators / Ampere RE experts welcome!** Join the active technical checklist in **[Issue #1](https://github.com/Tamat21/ga104m-ampere-unlock-research/issues/1)** or **[`nv-uefi-unlocker#169`](https://github.com/physicsdolphin/nv-uefi-unlocker/issues/169#issuecomment-8256021626)**!
+
+
 Complete real-silicon research log, **first public pure-software zero-solder volatile `46 -> 48 SM` (`6,144 CUDA`) unlock on consumer Ampere (`GA104M`)**, full `2x2` `SEC2` RISC-V BootROM truth table, exact Stage-0 `NVGI_0` telemetry (`0x0011140b`), direct `GSP` Falcon `FWSEC` bypass, verified **Zero-Code-43 stock auto-recovery**, pre-OS `768`-row OTP dump, and freestanding Rust UEFI tool (`ga104m-preos-diag v2.2.0`) — by **`@Tamat21`** (following up on [`Tamat21/tu104-gpc0-software-unlock`](https://github.com/Tamat21/tu104-gpc0-software-unlock) / `nv-uefi-unlocker#415` & `#169`).
 
 > **Current Status (Honest Engineering Summary):**
