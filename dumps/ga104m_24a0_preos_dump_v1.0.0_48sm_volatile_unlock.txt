@@ -1,0 +1,1188 @@
+===== GA104M Pre-OS UEFI Diagnostic Dump v1.0.0 =====
+UEFI Firmware Vendor: American Megatrends (rev 0x00050019) | UEFI spec: Revision(131152)
+PCI Root Bridges found: 1
+  ROOT_PORT 00:01.0 8086:460d buses=[01..01] cmd=0x0007
+  ROOT_PORT 00:06.0 8086:464d buses=[02..02] cmd=0x0007
+  ROOT_PORT 00:07.0 8086:466e buses=[03..2c] cmd=0x0007
+  NVIDIA_GPU 01:00.0 10de:24a0 rev=0xa1 subsys=0x79ad1458 cmd=0x0000(MSE=0) BAR0=0x5d000000
+
+==========================================================================
+GPU 01:00.0 (10de:24a0 rev=0xa1 subsys=0x79ad1458)
+==========================================================================
+
+--- SECTION A: PCI Config Space ---
+  CMD_STS                      cfg 0x004 = 0x00100000
+  BAR0                         cfg 0x010 = 0x5d000000
+  BAR1_LO                      cfg 0x014 = 0x0000000c
+  BAR1_HI                      cfg 0x018 = 0x00000060
+  BAR3_LO                      cfg 0x01c = 0x0000000c
+  BAR3_HI                      cfg 0x020 = 0x00000062
+  PMCSR (0x64)                 cfg 0x064 = 0x00000008
+  LNKCAP (0x84)                cfg 0x084 = 0x00454d04
+  LNKCTL_STA (0x88)            cfg 0x088 = 0x10840142
+  LNKCAP2 (0xA4)               cfg 0x0a4 = 0x0180001e
+  LNKCTL2_STA2 (0xA8)          cfg 0x0a8 = 0x001e0004
+  XVE_RESET (ext 0x700)        cfg 0x700 = 0x00000ffe
+  REBAR_HDR (ext 0xBB0)        cfg 0xbb0 = 0xc1c10015
+  REBAR_BAR1_CAP (0xBBC)       cfg 0xbbc = 0x0003fc00
+  REBAR_BAR1_CTL (0xBC0)       cfg 0xbc0 = 0x00000d01
+  MSE_TEMP: enabled PCI CMD 0x0000 -> 0x0002 (will restore after read)
+
+--- SECTION B: Core / Boot / Falcon / WPR / PDI ---
+  PMC_BOOT_0                   0x00000000 = 0xb74000a1
+  PSTRAPS_SET0                 0x00101000 = 0x00400080
+  PSTRAPS_SET1                 0x0010100c = 0x02013000
+  GFW_PLM                      0x00118128 = 0x00008b8f
+  GFW_SCRATCH                  0x00118234 = 0x000003ff
+  BSI_SCRATCH15                0x001180fc = 0x201001bf
+  FB_SIZE_MIB                  0x001183a4 = 0x00002000
+  VGA_WORKSPACE                0x00625f04 = 0x00000001
+  WPR_PLM                      0x001fa7c4 = 0x0004cb8f
+  MMU_PLM                      0x001fa7c8 = 0x0045cb8f
+  WPR_CFG_PLM                  0x001fa7cc = 0x0004cb8f
+  WPR_ALLOW_READ               0x001fa814 = 0x08000000
+  WPR_ALLOW_WRITE              0x001fa818 = 0x08000000
+  WPR1_ADDR_LO                 0x001fa81c = 0x1ffffe00
+  WPR1_ADDR_HI                 0x001fa820 = 0x00000000
+  WPR2_ADDR_LO                 0x001fa824 = 0x1ffffe00
+  WPR2_ADDR_HI                 0x001fa828 = 0x00000000
+  MMU_LOCK_LO                  0x001fa82c = 0x00100000
+  MMU_LOCK_HI                  0x001fa830 = 0x01effff0
+  GSP_EXCI                     0x001100d0 = 0x00900000
+  GSP_CPUCTL                   0x00110100 = 0x00000010
+  SEC2_MBOX0                   0x00840040 = 0x00000000
+  SEC2_MBOX1                   0x00840044 = 0x00000000
+  SEC2_EXCI                    0x008400d0 = 0xbadf5620
+  SEC2_CPUCTL                  0x00840100 = 0xbadf5620
+  FUSE_VER_DECODE              0x008241c0 = 0x00000003
+  PDI_LO                       0x00820344 = 0xb78d20b1
+  PDI_HI                       0x00820348 = 0x05d2eeee
+
+--- SECTION C: NV_FUSE Named Core & Timings ---
+  FUSECTRL                     0x00820000 = 0xe0040000
+  FUSEADDR                     0x00820004 = 0x0000023f
+  FUSERDATA                    0x00820008 = 0x00000001
+  FUSETIME_RD1                 0x00820010 = 0x00010101
+  FUSETIME_RD2                 0x00820014 = 0x00000001
+  FUSETIME_PGM1                0x00820018 = 0x01010101
+  FUSETIME_PGM2                0x0082001c = 0x0001010e
+  EN_SW_OVERRIDE               0x00820040 = 0x00000001
+  IFF_RECORD                   0x00820050 = 0x023f021e
+  DEBUGCTRL                    0x00820060 = 0x00000000
+  CRC_STATUS                   0x00820070 = 0x00004555
+  ENABLE_FUSE_PROG             0x00820078 = 0x00000001
+  DISABLE_FUSE_PROG            0x0082007c = 0xbadf5040
+  DSOV (DISABLE_SW_OVR)        0x00820084 = 0x00000001
+  IFF_SW_FUSING                0x00820088 = 0x00000000
+  FUSECTRL_PLM                 0x008200f8 = 0xffffffff
+  DECODE: FUSECTRL state=4 cmd=0 | FUSEADDR=0x23f | IFF=[0x21e..0x23f] | CRC=0x4555 | DSOV=1 | DBG=0x0 | FUSECTRL_PLM_PL0W=1
+
+--- PLMSCAN_FUSE_0x820000 (0x00820000..0x008200fc, 64 dwords, READ-ONLY) ---
+  0x00820000 = 0xe0040000
+  0x00820004 = 0x0000023f
+  0x00820008 = 0x00000001
+  0x00820010 = 0x00010101
+  0x00820014 = 0x00000001
+  0x00820018 = 0x01010101
+  0x0082001c = 0x0001010e
+  0x00820020 = 0xbadf5040 [BADF]
+  0x00820024 = 0xbadf5040 [BADF]
+  0x0082002c = 0xbadf5040 [BADF]
+  0x00820030 = 0xbadf5040 [BADF]
+  0x00820034 = 0xbadf5040 [BADF]
+  0x00820038 = 0xbadf5040 [BADF]
+  0x0082003c = 0xbadf5040 [BADF]
+  0x00820040 = 0x00000001
+  0x00820044 = 0xbadf5040 [BADF]
+  0x00820048 = 0xbadf5040 [BADF]
+  0x0082004c = 0xbadf5040 [BADF]
+  0x00820050 = 0x023f021e
+  0x00820054 = 0xbadf5040 [BADF]
+  0x00820058 = 0xbadf5040 [BADF]
+  0x00820060 = 0x00000000
+  0x00820064 = 0xbadf5040 [BADF]
+  0x00820068 = 0x008243b8
+  0x0082006c = 0x00824528
+  0x00820070 = 0x00004555
+  0x00820074 = 0xbadf5040 [BADF]
+  0x00820078 = 0x00000001
+  0x0082007c = 0xbadf5040 [BADF]
+  0x00820080 = 0xbadf5040 [BADF]
+  0x00820084 = 0x00000001
+  0x00820088 = 0x00000000
+  0x0082008c = 0xbadf5040 [BADF]
+  0x00820090 = 0xbadf5040 [BADF]
+  0x00820094 = 0xbadf5040 [BADF]
+  0x00820098 = 0xbadf5040 [BADF]
+  0x0082009c = 0xbadf5040 [BADF]
+  0x008200a0 = 0xbadf5040 [BADF]
+  0x008200a4 = 0xbadf5040 [BADF]
+  0x008200a8 = 0xbadf5040 [BADF]
+  0x008200ac = 0xbadf5040 [BADF]
+  0x008200b0 = 0xbadf5040 [BADF]
+  0x008200b4 = 0xbadf5040 [BADF]
+  0x008200b8 = 0xbadf5040 [BADF]
+  0x008200bc = 0xbadf5040 [BADF]
+  0x008200c0 = 0xbadf5040 [BADF]
+  0x008200c4 = 0xbadf5040 [BADF]
+  0x008200c8 = 0xbadf5040 [BADF]
+  0x008200cc = 0xbadf5040 [BADF]
+  0x008200d0 = 0xffffff8f [PLM:PL0_RO]
+  0x008200d4 = 0xfffffffc [PLM:PL0_WR_OPEN]
+  0x008200d8 = 0xffffff8f [PLM:PL0_RO]
+  0x008200dc = 0xffffff8f [PLM:PL0_RO]
+  0x008200e0 = 0xffffff8f [PLM:PL0_RO]
+  0x008200e4 = 0xffffff8f [PLM:PL0_RO]
+  0x008200e8 = 0xfffffffc [PLM:PL0_WR_OPEN]
+  0x008200ec = 0xfffffffc [PLM:PL0_WR_OPEN]
+  0x008200f0 = 0xfffffffc [PLM:PL0_WR_OPEN]
+  0x008200f4 = 0xffffff8f [PLM:PL0_RO]
+  0x008200f8 = 0xffffffff [PLM:OPEN_ALL]
+  0x008200fc = 0xffffffff [PLM:OPEN_ALL]
+  SUMMARY PLMSCAN_FUSE_0x820000: readable=31 plm_candidates=12 badf5040=33 badf_other=0
+
+--- SECTION D: Resense & Security Key Gates ---
+  SECURE_FUSE_RESENSE_DIS      0x00821058 = 0x00000001
+  XV2CLK_RETIME_DISABLE        0x00821064 = 0x00000000
+  FUSE_GATE_0x821108           0x00821108 = 0x00000000
+  OPT_FEAT_OVR_DISABLE         0x008203f0 = 0x00000000
+  APP08_Q1                     0x008203f4 = 0x00000000
+  APP08_Q5                     0x008204e4 = 0x00000001
+  PRIV_SEC_EN                  0x00820434 = 0x00000001
+  DEVID_SW_OVR_DIS             0x00820584 = 0x00000001
+  OPT_FUSE_CLK_SW_DIS          0x00820374 = 0x00000001
+  OPT_XTAL16X_FSM_DIS          0x008202e8 = 0x00000001
+
+--- PLMSCAN_RESENSE_0x821000 (0x00821000..0x0082111c, 72 dwords, READ-ONLY) ---
+  0x00821000 = 0x00000001
+  0x00821008 = 0x00000041
+  0x0082100c = 0x00000001
+  0x00821014 = 0x00000001
+  0x0082101c = 0x00000001
+  0x00821030 = 0x00000001
+  0x00821034 = 0x00000001
+  0x00821038 = 0x00000001
+  0x0082103c = 0x00000001
+  0x00821044 = 0x00000001
+  0x00821048 = 0xbadf5040 [BADF]
+  0x0082104c = 0xbadf5040 [BADF]
+  0x00821050 = 0x00000001
+  0x00821058 = 0x00000001
+  0x0082105c = 0x0000003f
+  0x00821060 = 0x00000035
+  0x00821064 = 0x00000000
+  0x0082106c = 0x00000001
+  0x00821070 = 0x00000001
+  0x00821074 = 0x00000001
+  0x00821078 = 0x00000001
+  0x0082107c = 0x00000001
+  0x00821080 = 0x00000001
+  0x00821084 = 0xbadf5040 [BADF]
+  0x00821088 = 0xbadf510c [BADF]
+  0x0082108c = 0xbadf510c [BADF]
+  0x00821090 = 0xbadf510c [BADF]
+  0x00821094 = 0x00000001
+  0x00821098 = 0xbadf5040 [BADF]
+  0x0082109c = 0xbadf5040 [BADF]
+  0x008210a0 = 0xbadf5040 [BADF]
+  0x008210a4 = 0xbadf5040 [BADF]
+  0x008210a8 = 0xbadf5040 [BADF]
+  0x008210ac = 0xbadf5040 [BADF]
+  0x008210b0 = 0xbadf5040 [BADF]
+  0x008210b4 = 0xbadf5040 [BADF]
+  0x008210b8 = 0xbadf5040 [BADF]
+  0x008210bc = 0xbadf5040 [BADF]
+  0x008210c0 = 0x00000001
+  0x008210c4 = 0xbadf5040 [BADF]
+  0x008210c8 = 0xbadf5040 [BADF]
+  0x008210cc = 0xbadf5040 [BADF]
+  0x008210d0 = 0xbadf5040 [BADF]
+  0x008210d4 = 0xbadf5040 [BADF]
+  0x008210d8 = 0xbadf5040 [BADF]
+  0x008210dc = 0xbadf5040 [BADF]
+  0x008210e0 = 0xbadf5040 [BADF]
+  0x008210e4 = 0xbadf5040 [BADF]
+  0x008210e8 = 0xbadf5040 [BADF]
+  0x008210ec = 0xbadf5040 [BADF]
+  0x008210f0 = 0xbadf5040 [BADF]
+  0x008210f4 = 0xbadf5040 [BADF]
+  0x008210f8 = 0xbadf5040 [BADF]
+  0x008210fc = 0x00000001
+  0x0082110c = 0xbadf5040 [BADF]
+  0x00821118 = 0x00000001
+  0x0082111c = 0x00000001
+  SUMMARY PLMSCAN_RESENSE_0x821000: readable=41 plm_candidates=0 badf5040=28 badf_other=3
+
+--- SECTION E: Complete Floorsweep Matrix (GPC / TPC / Media / L2) ---
+  OPT_GPC_DISABLE              0x00820350 = 0x00000000
+  OPT_GPC_DEFECTIVE            0x008205c4 = 0x00000000
+  OPT_GPC_DISABLE_CP           0x0082022c = 0x00000000
+  STAT_GPC                     0x00820c1c = 0x00000040
+  GPC | OPT(760)   RECONF(788) CTRL(838)  OVR(a40)   STAT(c38)  PES(dbc)   DEF        CP
+  G0  | 0x00000001 0x00000000  0x00000000 0x00000000 0x00000031 0x00000004 0x00000000 0x00000000
+  G1  | 0x00000000 0x00000000  0x00000000 0x00000000 0x00000030 0x00000004 0x00000000 0x00000000
+  G2  | 0x00000000 0x00000000  0x00000000 0x00000000 0x00000030 0x00000004 0x00000000 0x00000000
+  G3  | 0x00000000 0x00000000  0x00000000 0x00000000 0x00000030 0x00000004 0x00000000 0x00000000
+  G4  | 0x00000000 0x00000000  0x00000000 0x00000000 0x00000030 0x00000004 0x00000000 0x00000000
+  G5  | 0x00000000 0x00000000  0x00000000 0x00000000 0x00000030 0x00000004 0x00000000 0x00000000
+  G6  | 0x00000000 0x00010301  0x00000000 0x00000000 0x0000003f 0x00000007 0x00000000 0x00000000
+
+  Media (verifies RTL absent-slot tie-off vs CTRL_OPT):
+  OPT_NVJPG_DISABLE            0x00820370 = 0x00000000
+  CTRL_OPT_NVJPG               0x0082080c = 0x00000000
+  STAT_NVJPG                   0x00820c0c = 0x00000001
+  NVJPG_DEFECTIVE              0x008205bc = 0x00000000
+  NVJPG_DISABLE_CP             0x00820488 = 0x00000000
+  OPT_NVDEC_DISABLE            0x00820378 = 0x00000000
+  CTRL_OPT_NVDEC               0x00820824 = 0x00000000
+  STAT_NVDEC                   0x00820c24 = 0x00000002
+  NVDEC_DEFECTIVE              0x008205e0 = 0x00000000
+  NVDEC_DISABLE_CP             0x00820458 = 0x00000000
+
+  L2 / ROP / FBP:
+  FBP0: OPT_L2(0x821200)=0x00000000 CTRL_L2(0x822080)=0x00000000 STAT_L2(0x822900)=0x00000000
+  FBP1: OPT_L2(0x821204)=0x00000000 CTRL_L2(0x822084)=0x00000000 STAT_L2(0x822904)=0x00000000
+  FBP2: OPT_L2(0x821208)=0x00000000 CTRL_L2(0x822088)=0x00000000 STAT_L2(0x822908)=0x00000000
+  FBP3: OPT_L2(0x82120c)=0x00000000 CTRL_L2(0x82208c)=0x00000000 STAT_L2(0x82290c)=0x00000000
+
+--- SECTION F: Samsung 8N On-Die Security Monitors (0x825880..0x8258B0) ---
+  SCPM_CTRL                    0x00825894 = 0x30000711
+  SCPM_MON (t=0ms)             0x00825898 = 0x00000000
+  SCPM_MON (t=10ms)            0x00825898 = 0x00000000
+  POD_CTRL                     0x0082589c = 0x00000000
+  POD_MON                      0x008258a0 = 0x0402ab21
+  SCPM_LIVE: ctrl=0x30000711 mon_changed=false
+  0x00825884 = 0x00001fff
+  0x0082588c = 0x00001fff
+  0x00825894 = 0x30000711
+  0x008258a0 = 0x0402ab21
+
+--- SECTION G: FEAT & APP08 Cluster ---
+  FEAT_PLM_0                   0x00823800 = 0xffffff8f
+  FEAT_OVR_PLM                 0x00823804 = 0xffffff8f
+  FEAT_QUADRO                  0x00823808 = 0x01100082
+  FEAT_ECC0                    0x0082380c = 0x00888888
+  FEAT_ECC1                    0x00823810 = 0x002aaaaa
+  FEAT_READOUT_0               0x00823814 = 0x00000233
+  FEAT_READOUT_1               0x00823818 = 0x00400080
+  FEAT_SS0                     0x0082381c = 0x25612013
+  FEAT_SS1                     0x00823820 = 0x00000003
+  FEAT_ECC2                    0x0082382c = 0x00000009
+  GFX_SPEED_SELECT             0x00823830 = 0x00000003
+  FEAT_READOUT_3               0x00823834 = 0x00000000
+  MEMQUAL                      0x00823838 = 0x00000001
+  FEAT_3B00_PLM                0x00823b00 = 0x00004b8f
+  GFX_SPEED_PLM                0x00823b04 = 0xffffff8f
+  MEMQUAL_PLM                  0x00823b18 = 0xffffff8f
+  APP08_WRITE_GATE_A           0x00823b24 = 0xbadf5040
+  APP08_WRITE_GATE_B           0x00823b28 = 0xbadf5040
+
+--- SECTION H: BSI / PGC6 / XVE / PWM_VID / PTRIM_GPC AVFS / PTOP / PPRIV ---
+  BSI_PGOOD_CTRL               0x00118020 = 0x00000001
+  BSI_PGOOD_RAW                0x00118024 = 0x00001111
+  BSI_PGOOD_ENABLE             0x00118028 = 0x00000001
+  BSI_FUSEPS18_CTRL            0x0011802c = 0x00000010
+  PGC6_PLM_3E0                 0x001183e0 = 0x00000000
+  PGC6_PLM_3E4                 0x001183e4 = 0x00000000
+  PGC6_FUSEPS18_PLM            0x001183e8 = 0x0004cb8f
+  PGC6_PLM_3EC                 0x001183ec = 0xffffffcf
+  XVE_PRIV_MISC_1              0x0008841c = 0x20360500
+  XVE_RESET_CTRL               0x00088700 = 0x00000ffe
+  XVE_B_PLM                    0x00088ab4 = 0xffffff8f
+  XVE_D0_PLM                   0x00088fe8 = 0xffffffcf
+  XVE_D4_PLM                   0x00088fec = 0xffffffcf
+  XVE_D8_PLM                   0x00088ff0 = 0xffffffcf
+  XVE_PLM_F4                   0x00088ff4 = 0xffffff8f
+  XVE_C_PLM                    0x00088ff8 = 0xffffff8f
+  PMGR_I2C2_PLM                0x0000d7a8 = 0x8014ffcf
+  PMGR_E5C4_PLM                0x0000e5c4 = 0xffffffcf
+  THERM_VID0_PWM               0x0002032c = 0xffffffcf
+  THERM_VID0_PWM_HI            0x00020330 = 0x00000000
+  THERM_VID1_PWM               0x000203ac = 0xbadf5040
+  THERM_VID1_PWM_HI            0x000203b0 = 0xffffffff
+  PTRIM_GPC_ADC_E94            0x00136e94 = 0x00000000
+  PTRIM_GPC_ADC_E9C            0x00136e9c = 0x00000000
+  PTRIM_GPC_ADC_EA0            0x00136ea0 = 0x00000000
+  PTRIM_GPC_ADC_CAL0           0x00136ea4 = 0x80000400
+  PTRIM_GPC_ADC_CAL1           0x00136ea8 = 0x00000000
+  PTRIM_GPC_ADC_EE4            0x00136ee4 = 0x00000000
+  PTRIM_GPC_PLM                0x00136ff0 = 0x0004ebcf
+  PTOP_NUM_GPCS                0x00022430 = 0x00000006
+  PTOP_TPC_PER_GPC             0x00022434 = 0x00000004
+  PTOP_NUM_FBPS                0x00022438 = 0x00000004
+  PTOP_NUM_FBPAS               0x0002243c = 0x00000004
+  PTOP_LTC_PER_FBP             0x00022450 = 0x00000002
+  PPRIV_MASTER_CMD             0x0012004c = 0x00000000
+  PPRIV_ENUM_LTC               0x0012006c = 0x00000008
+  PPRIV_ENUM_FBP               0x00120074 = 0x00000004
+  PPRIV_ENUM_GPC               0x00120078 = 0x00000006
+  MSE_RESTORE: cmd -> 0x0000 ok=true readback=0x0000
+
+--- SECTION I: ACPI RSDP / DSDT Dynamic GNVS (AORUS P1PE/P1RE) ---
+  ACPI 2.0 RSDP @ 0x000000003cd89014
+  XSDT @ 0x000000003cd88728
+  DSDT @ 0x000000003cbfd000
+  GNVS dynamic base = 0x3cd7d000
+  AORUS_GNVS: P1PE(PWRG,+0x0a43)=0x09080000 P1PP(+0x0a47)=0x00 | P1RE(RSTG,+0x0a48)=0x09080002 P1RP(+0x0a4c)=0x00
+
+--- SECTION K: PCH GPIO P1PE/P1RE Lock & Live State (READ-ONLY) ---
+  PNVB=0x3cddab18 -> PNVA.SBRG(+0x9c)=0xfd000000
+  GPCL[8] PAD_OWN        0xfd6d0030 = 0x00000000 (pad0_own=0 pad2_own=0)
+  GPCL[8] PADCFG_LOCK    0xfd6d0090 = 0x000dffff (pad0_lk=1 pad2_lk=1)
+  GPCL[8] PADCFG_LOCK_TX 0xfd6d0094 = 0x0000a1a2 (pad0_txlk=0 pad2_txlk=0)
+  GPCL[8] HOSTSW_OWN     0xfd6d00b8 = 0x000f3e5f (pad0=1 pad2=1)
+  P1PE (PWRG)  DW0       0xfd6d0900 = 0x84000200 (TX=0 RX=0 TXDIS=0 RXDIS=1 PMODE=0) | DW1=0x0000002c
+  PAD1 (adj)   DW0       0xfd6d0910 = 0x44000100
+  P1RE (RSTG)  DW0       0xfd6d0920 = 0x84000201 (TX=1 RX=0 TXDIS=0 RXDIS=1 PMODE=0) | DW1=0x0000002e
+
+==========================================================================
+--- SECTION T: STEP 6 RDTSC (CLI+FENCE) MULTI-OFF_MS 0.5-us SNIPER ---
+==========================================================================
+  TSC_CALIB: 2688171 ticks/ms (~2688.1 MHz) | cli_rdtsc_enabled=true
+
+  === REGIME off_ms=300ms (search=2800.0..3400.0 us) ===
+  MSE_TEMP: enabled PCI CMD 0x0000 -> 0x0002 (will restore after read)
+  MSE_RESTORE: cmd -> 0x0000 ok=true readback=0x0000
+  TRY [R300_S01_3100.0us] off_ms=300 req=3100.0us min_l23r_ms=60 tsc=true sentinel_ok=true
+  GPIO [R300_S01_3100.0us]: act=3111.4us l23e=true l23r=true P1PE(off=0x84000201,on=0x84000200) P1RE(low=0x84000200,hi=0x84000201) back_ms=None retrained=true RP_LNK=0x58810042
+  RESULT [R300_S01_3100.0us]: NO_RETURN within 500 ms.
+  TRY [R_RECOVER] off_ms=300 req=100000.0us min_l23r_ms=0 tsc=false sentinel_ok=false
+  GPIO [R_RECOVER]: act=100000.0us l23e=true l23r=true P1PE(off=0x84000201,on=0x84000200) P1RE(low=0x84000200,hi=0x84000201) back_ms=Some(76) retrained=false RP_LNK=0xf0840042
+  MSE_TEMP: enabled PCI CMD 0x0000 -> 0x0002 (will restore after read)
+  RESULT [R_RECOVER]: rawBAR0=0x00000000 BOOT0=0xb74000a1 GFW=0x0001 FUSECTRL=0xe0040000 FUSEADDR=0x23f(resensed=false) CRC=0x4555 DSOV=1 RDIS=1 OPT_GPC=0x0 G0_OPT=0x1 G0_STAT=0x31 G1_5_OR=0x0 SCPM_C=0x30000711 SCPM_M=0x00000000 POD_M=0x0402ab21 PGOOD=0x1111 GLITCH=false
+  MSE_RESTORE: cmd -> 0x0000 ok=true readback=0x0000
+  MSE_TEMP: enabled PCI CMD 0x0000 -> 0x0002 (will restore after read)
+  MSE_RESTORE: cmd -> 0x0000 ok=true readback=0x0000
+  TRY [R300_S02_3250.0us] off_ms=300 req=3250.0us min_l23r_ms=60 tsc=true sentinel_ok=true
+  GPIO [R300_S02_3250.0us]: act=3261.2us l23e=true l23r=true P1PE(off=0x84000201,on=0x84000200) P1RE(low=0x84000200,hi=0x84000201) back_ms=Some(110) retrained=false RP_LNK=0xf0810042
+  MSE_TEMP: enabled PCI CMD 0x0000 -> 0x0002 (will restore after read)
+  RESULT [R300_S02_3250.0us]: rawBAR0=0x00000000 BOOT0=0xb74000a1 GFW=0x0001 FUSECTRL=0xe0040000 FUSEADDR=0x23f(resensed=true) CRC=0x4555 DSOV=1 RDIS=1 OPT_GPC=0x0 G0_OPT=0x1 G0_STAT=0x31 G1_5_OR=0x0 SCPM_C=0x30000711 SCPM_M=0x00000001 POD_M=0x0400aa00 PGOOD=0x1111 GLITCH=true
+  !!! GLITCH / ANOMALY DETECTED ON [R300_S02_3250.0us] — DUMPING FULL GPC MATRIX !!!
+    G0: OPT=0x00000001 RECONF=0x00000000 CTRL=0x00000000 OVR=0x00000000 STAT=0x00000031
+    G1: OPT=0x00000000 RECONF=0x00000000 CTRL=0x00000000 OVR=0x00000000 STAT=0x00000030
+    G2: OPT=0x00000000 RECONF=0x00000000 CTRL=0x00000000 OVR=0x00000000 STAT=0x00000030
+    G3: OPT=0x00000000 RECONF=0x00000000 CTRL=0x00000000 OVR=0x00000000 STAT=0x00000030
+    G4: OPT=0x00000000 RECONF=0x00000000 CTRL=0x00000000 OVR=0x00000000 STAT=0x00000030
+    G5: OPT=0x00000000 RECONF=0x00000000 CTRL=0x00000000 OVR=0x00000000 STAT=0x00000030
+  MSE_RESTORE: cmd -> 0x0000 ok=true readback=0x0000
+  MSE_TEMP: enabled PCI CMD 0x0000 -> 0x0002 (will restore after read)
+  MSE_RESTORE: cmd -> 0x0000 ok=true readback=0x0000
+  MSE_TEMP: enabled PCI CMD 0x0000 -> 0x0002 (will restore after read)
+  MSE_RESTORE: cmd -> 0x0000 ok=true readback=0x0000
+  TRY [R300_S03_3175.0us] off_ms=300 req=3175.0us min_l23r_ms=60 tsc=true sentinel_ok=true
+  GPIO [R300_S03_3175.0us]: act=3186.2us l23e=true l23r=true P1PE(off=0x84000201,on=0x84000200) P1RE(low=0x84000200,hi=0x84000201) back_ms=None retrained=true RP_LNK=0xd8810042
+  RESULT [R300_S03_3175.0us]: NO_RETURN within 500 ms.
+  TRY [R_RECOVER] off_ms=300 req=100000.0us min_l23r_ms=0 tsc=false sentinel_ok=false
+  GPIO [R_RECOVER]: act=100000.0us l23e=true l23r=true P1PE(off=0x84000201,on=0x84000200) P1RE(low=0x84000200,hi=0x84000201) back_ms=Some(75) retrained=false RP_LNK=0xf0840042
+  MSE_TEMP: enabled PCI CMD 0x0000 -> 0x0002 (will restore after read)
+  RESULT [R_RECOVER]: rawBAR0=0x00000000 BOOT0=0xb74000a1 GFW=0x0001 FUSECTRL=0xe0040000 FUSEADDR=0x23f(resensed=false) CRC=0x4555 DSOV=1 RDIS=1 OPT_GPC=0x0 G0_OPT=0x1 G0_STAT=0x31 G1_5_OR=0x0 SCPM_C=0x30000711 SCPM_M=0x00000000 POD_M=0x0402ab21 PGOOD=0x1111 GLITCH=false
+  MSE_RESTORE: cmd -> 0x0000 ok=true readback=0x0000
+  MSE_TEMP: enabled PCI CMD 0x0000 -> 0x0002 (will restore after read)
+  MSE_RESTORE: cmd -> 0x0000 ok=true readback=0x0000
+  TRY [R300_S04_3212.5us] off_ms=300 req=3212.5us min_l23r_ms=60 tsc=true sentinel_ok=true
+  GPIO [R300_S04_3212.5us]: act=3223.8us l23e=true l23r=true P1PE(off=0x84000201,on=0x84000200) P1RE(low=0x84000200,hi=0x84000201) back_ms=Some(32) retrained=false RP_LNK=0xf0810042
+  MSE_TEMP: enabled PCI CMD 0x0000 -> 0x0002 (will restore after read)
+  RESULT [R300_S04_3212.5us]: rawBAR0=0x00000000 BOOT0=0xb74000a1 GFW=0x0000 FUSECTRL=0xe0040000 FUSEADDR=0x23f(resensed=true) CRC=0x4555 DSOV=1 RDIS=1 OPT_GPC=0x0 G0_OPT=0x1 G0_STAT=0x31 G1_5_OR=0x0 SCPM_C=0x30000711 SCPM_M=0x00000001 POD_M=0x0400aa00 PGOOD=0x1111 GLITCH=true
+  !!! GLITCH / ANOMALY DETECTED ON [R300_S04_3212.5us] — DUMPING FULL GPC MATRIX !!!
+    G0: OPT=0x00000001 RECONF=0x00000000 CTRL=0x00000000 OVR=0x00000000 STAT=0x00000031
+    G1: OPT=0x00000000 RECONF=0x00000000 CTRL=0x00000000 OVR=0x00000000 STAT=0x00000030
+    G2: OPT=0x00000000 RECONF=0x00000000 CTRL=0x00000000 OVR=0x00000000 STAT=0x00000030
+    G3: OPT=0x00000000 RECONF=0x00000000 CTRL=0x00000000 OVR=0x00000000 STAT=0x00000030
+    G4: OPT=0x00000000 RECONF=0x00000000 CTRL=0x00000000 OVR=0x00000000 STAT=0x00000030
+    G5: OPT=0x00000000 RECONF=0x00000000 CTRL=0x00000000 OVR=0x00000000 STAT=0x00000030
+  MSE_RESTORE: cmd -> 0x0000 ok=true readback=0x0000
+  MSE_TEMP: enabled PCI CMD 0x0000 -> 0x0002 (will restore after read)
+  MSE_RESTORE: cmd -> 0x0000 ok=true readback=0x0000
+  MSE_TEMP: enabled PCI CMD 0x0000 -> 0x0002 (will restore after read)
+  MSE_RESTORE: cmd -> 0x0000 ok=true readback=0x0000
+  TRY [R300_S05_3193.7us] off_ms=300 req=3193.7us min_l23r_ms=60 tsc=true sentinel_ok=true
+  GPIO [R300_S05_3193.7us]: act=3204.9us l23e=true l23r=true P1PE(off=0x84000201,on=0x84000200) P1RE(low=0x84000200,hi=0x84000201) back_ms=Some(32) retrained=false RP_LNK=0xf0810042
+  MSE_TEMP: enabled PCI CMD 0x0000 -> 0x0002 (will restore after read)
+  RESULT [R300_S05_3193.7us]: rawBAR0=0x00000000 BOOT0=0xb74000a1 GFW=0x0000 FUSECTRL=0xe0040000 FUSEADDR=0x23f(resensed=true) CRC=0x4557 DSOV=1 RDIS=1 OPT_GPC=0x0 G0_OPT=0x1 G0_STAT=0x31 G1_5_OR=0x0 SCPM_C=0x30000711 SCPM_M=0x00000001 POD_M=0x0400aa00 PGOOD=0x1111 GLITCH=true
+  !!! GLITCH / ANOMALY DETECTED ON [R300_S05_3193.7us] — DUMPING FULL GPC MATRIX !!!
+    G0: OPT=0x00000001 RECONF=0x00000000 CTRL=0x00000000 OVR=0x00000000 STAT=0x00000031
+    G1: OPT=0x00000000 RECONF=0x00000000 CTRL=0x00000000 OVR=0x00000000 STAT=0x00000030
+    G2: OPT=0x00000000 RECONF=0x00000000 CTRL=0x00000000 OVR=0x00000000 STAT=0x00000030
+    G3: OPT=0x00000000 RECONF=0x00000000 CTRL=0x00000000 OVR=0x00000000 STAT=0x00000030
+    G4: OPT=0x00000000 RECONF=0x00000000 CTRL=0x00000000 OVR=0x00000000 STAT=0x00000030
+    G5: OPT=0x00000000 RECONF=0x00000000 CTRL=0x00000000 OVR=0x00000000 STAT=0x00000030
+  MSE_RESTORE: cmd -> 0x0000 ok=true readback=0x0000
+  MSE_TEMP: enabled PCI CMD 0x0000 -> 0x0002 (will restore after read)
+  MSE_RESTORE: cmd -> 0x0000 ok=true readback=0x0000
+  MSE_TEMP: enabled PCI CMD 0x0000 -> 0x0002 (will restore after read)
+  SEC_SNAP [CRC4557_R300_S05_3193.7us]: EN_SW=0x0 DSOV=0x1 RDIS=0x1 PRIV_SEC_EN=0x1 DEVID_DIS=0x1 FEAT_DIS=0x0
+  EXT_PLMS [CRC4557_R300_S05_3193.7us]: FEAT=0xffffff8f PS18=0x0004cb8f I2C2=0x8014ffcf WPR=0x0004cb8f | PMU=0xbadf5620 GSP=0xbadf5620 SEC2=0xbadf5620
+  FUSE_PLMS [CRC4557_R300_S05_3193.7us]: d0=ffffffff d4=fffffffc d8=ffffff8f dc=ffffffff e0=ffffff8f e4=ffffff8f e8=fffffffc ec=fffffffc f0=fffffffc f4=ffffff8f f8=ffffffff fc=ffffffff
+    G0: OPT=0x00000001 CTRL=0x00000000 OVR=0x00000000 STAT=0x00000031 DEF=0x00000000 CP=0x00000000
+    G1: OPT=0x00000000 CTRL=0x00000000 OVR=0x00000000 STAT=0x00000030 DEF=0x00000024 CP=0x00000000
+    G2: OPT=0x00000000 CTRL=0x00000000 OVR=0x00000000 STAT=0x00000030 DEF=0x0000001f CP=0x00000000
+    G3: OPT=0x00000000 CTRL=0x00000000 OVR=0x00000000 STAT=0x00000030 DEF=0x00000017 CP=0x00000000
+  MSE_RESTORE: cmd -> 0x0000 ok=true readback=0x0000
+  MSE_TEMP: enabled PCI CMD 0x0000 -> 0x0002 (will restore after read)
+  MSE_RESTORE: cmd -> 0x0000 ok=true readback=0x0000
+  TRY [R300_S06_3184.3us] off_ms=300 req=3184.3us min_l23r_ms=60 tsc=true sentinel_ok=true
+  GPIO [R300_S06_3184.3us]: act=3195.7us l23e=true l23r=true P1PE(off=0x84000201,on=0x84000200) P1RE(low=0x84000200,hi=0x84000201) back_ms=None retrained=true RP_LNK=0xd8810042
+  RESULT [R300_S06_3184.3us]: NO_RETURN within 500 ms.
+  TRY [R_RECOVER] off_ms=300 req=100000.0us min_l23r_ms=0 tsc=false sentinel_ok=false
+  GPIO [R_RECOVER]: act=100000.0us l23e=true l23r=true P1PE(off=0x84000201,on=0x84000200) P1RE(low=0x84000200,hi=0x84000201) back_ms=Some(75) retrained=false RP_LNK=0xf0840042
+  MSE_TEMP: enabled PCI CMD 0x0000 -> 0x0002 (will restore after read)
+  RESULT [R_RECOVER]: rawBAR0=0x00000000 BOOT0=0xb74000a1 GFW=0x0001 FUSECTRL=0xe0040000 FUSEADDR=0x23f(resensed=false) CRC=0x4555 DSOV=1 RDIS=1 OPT_GPC=0x0 G0_OPT=0x1 G0_STAT=0x31 G1_5_OR=0x0 SCPM_C=0x30000711 SCPM_M=0x00000000 POD_M=0x0402ab21 PGOOD=0x1111 GLITCH=false
+  MSE_RESTORE: cmd -> 0x0000 ok=true readback=0x0000
+  MSE_TEMP: enabled PCI CMD 0x0000 -> 0x0002 (will restore after read)
+  MSE_RESTORE: cmd -> 0x0000 ok=true readback=0x0000
+  TRY [R300_S07_3189.0us] off_ms=300 req=3189.0us min_l23r_ms=60 tsc=true sentinel_ok=true
+  GPIO [R300_S07_3189.0us]: act=3200.2us l23e=true l23r=true P1PE(off=0x84000201,on=0x84000200) P1RE(low=0x84000200,hi=0x84000201) back_ms=None retrained=true RP_LNK=0xd8810042
+  RESULT [R300_S07_3189.0us]: NO_RETURN within 500 ms.
+  TRY [R_RECOVER] off_ms=300 req=100000.0us min_l23r_ms=0 tsc=false sentinel_ok=false
+  GPIO [R_RECOVER]: act=100000.0us l23e=true l23r=true P1PE(off=0x84000201,on=0x84000200) P1RE(low=0x84000200,hi=0x84000201) back_ms=Some(76) retrained=false RP_LNK=0xf0840042
+  MSE_TEMP: enabled PCI CMD 0x0000 -> 0x0002 (will restore after read)
+  RESULT [R_RECOVER]: rawBAR0=0x00000000 BOOT0=0xb74000a1 GFW=0x0001 FUSECTRL=0xe0040000 FUSEADDR=0x23f(resensed=false) CRC=0x4555 DSOV=1 RDIS=1 OPT_GPC=0x0 G0_OPT=0x1 G0_STAT=0x31 G1_5_OR=0x0 SCPM_C=0x30000711 SCPM_M=0x00000000 POD_M=0x0402ab21 PGOOD=0x1111 GLITCH=false
+  MSE_RESTORE: cmd -> 0x0000 ok=true readback=0x0000
+  MSE_TEMP: enabled PCI CMD 0x0000 -> 0x0002 (will restore after read)
+  MSE_RESTORE: cmd -> 0x0000 ok=true readback=0x0000
+  TRY [R300_S08_3191.3us] off_ms=300 req=3191.3us min_l23r_ms=60 tsc=true sentinel_ok=true
+  GPIO [R300_S08_3191.3us]: act=3202.5us l23e=true l23r=true P1PE(off=0x84000201,on=0x84000200) P1RE(low=0x84000200,hi=0x84000201) back_ms=Some(32) retrained=false RP_LNK=0xf0810042
+  MSE_TEMP: enabled PCI CMD 0x0000 -> 0x0002 (will restore after read)
+  RESULT [R300_S08_3191.3us]: rawBAR0=0x00000000 BOOT0=0xb74000a1 GFW=0x0000 FUSECTRL=0xe0040000 FUSEADDR=0x23f(resensed=true) CRC=0x4557 DSOV=1 RDIS=1 OPT_GPC=0x0 G0_OPT=0x1 G0_STAT=0x31 G1_5_OR=0x0 SCPM_C=0x30000711 SCPM_M=0x00000001 POD_M=0x0400aa00 PGOOD=0x1111 GLITCH=true
+  !!! GLITCH / ANOMALY DETECTED ON [R300_S08_3191.3us] — DUMPING FULL GPC MATRIX !!!
+    G0: OPT=0x00000001 RECONF=0x00000000 CTRL=0x00000000 OVR=0x00000000 STAT=0x00000031
+    G1: OPT=0x00000000 RECONF=0x00000000 CTRL=0x00000000 OVR=0x00000000 STAT=0x00000030
+    G2: OPT=0x00000000 RECONF=0x00000000 CTRL=0x00000000 OVR=0x00000000 STAT=0x00000030
+    G3: OPT=0x00000000 RECONF=0x00000000 CTRL=0x00000000 OVR=0x00000000 STAT=0x00000030
+    G4: OPT=0x00000000 RECONF=0x00000000 CTRL=0x00000000 OVR=0x00000000 STAT=0x00000030
+    G5: OPT=0x00000000 RECONF=0x00000000 CTRL=0x00000000 OVR=0x00000000 STAT=0x00000030
+  MSE_RESTORE: cmd -> 0x0000 ok=true readback=0x0000
+  MSE_TEMP: enabled PCI CMD 0x0000 -> 0x0002 (will restore after read)
+  MSE_RESTORE: cmd -> 0x0000 ok=true readback=0x0000
+  [SERVO off=300ms] Locked [3189.0..3191.3]us -> 0.5us sniper at 3190.0us
+  MSE_TEMP: enabled PCI CMD 0x0000 -> 0x0002 (will restore after read)
+  MSE_RESTORE: cmd -> 0x0000 ok=true readback=0x0000
+  TRY [R300_S09_3190.0us] off_ms=300 req=3190.0us min_l23r_ms=60 tsc=true sentinel_ok=true
+  GPIO [R300_S09_3190.0us]: act=3201.4us l23e=true l23r=true P1PE(off=0x84000201,on=0x84000200) P1RE(low=0x84000200,hi=0x84000201) back_ms=None retrained=true RP_LNK=0xd8810042
+  RESULT [R300_S09_3190.0us]: NO_RETURN within 500 ms.
+  TRY [R_RECOVER] off_ms=300 req=100000.0us min_l23r_ms=0 tsc=false sentinel_ok=false
+  GPIO [R_RECOVER]: act=100000.0us l23e=true l23r=true P1PE(off=0x84000201,on=0x84000200) P1RE(low=0x84000200,hi=0x84000201) back_ms=Some(76) retrained=false RP_LNK=0xf0840042
+  MSE_TEMP: enabled PCI CMD 0x0000 -> 0x0002 (will restore after read)
+  RESULT [R_RECOVER]: rawBAR0=0x00000000 BOOT0=0xb74000a1 GFW=0x0001 FUSECTRL=0xe0040000 FUSEADDR=0x23f(resensed=false) CRC=0x4555 DSOV=1 RDIS=1 OPT_GPC=0x0 G0_OPT=0x1 G0_STAT=0x31 G1_5_OR=0x0 SCPM_C=0x30000711 SCPM_M=0x00000000 POD_M=0x0402ab21 PGOOD=0x1111 GLITCH=false
+  MSE_RESTORE: cmd -> 0x0000 ok=true readback=0x0000
+  MSE_TEMP: enabled PCI CMD 0x0000 -> 0x0002 (will restore after read)
+  MSE_RESTORE: cmd -> 0x0000 ok=true readback=0x0000
+  TRY [R300_S10_3191.0us] off_ms=300 req=3191.0us min_l23r_ms=60 tsc=true sentinel_ok=true
+  GPIO [R300_S10_3191.0us]: act=3202.5us l23e=true l23r=true P1PE(off=0x84000201,on=0x84000200) P1RE(low=0x84000200,hi=0x84000201) back_ms=None retrained=true RP_LNK=0xd8810042
+  RESULT [R300_S10_3191.0us]: NO_RETURN within 500 ms.
+  TRY [R_RECOVER] off_ms=300 req=100000.0us min_l23r_ms=0 tsc=false sentinel_ok=false
+  GPIO [R_RECOVER]: act=100000.0us l23e=true l23r=true P1PE(off=0x84000201,on=0x84000200) P1RE(low=0x84000200,hi=0x84000201) back_ms=Some(75) retrained=false RP_LNK=0xf0840042
+  MSE_TEMP: enabled PCI CMD 0x0000 -> 0x0002 (will restore after read)
+  RESULT [R_RECOVER]: rawBAR0=0x00000000 BOOT0=0xb74000a1 GFW=0x0001 FUSECTRL=0xe0040000 FUSEADDR=0x23f(resensed=false) CRC=0x4555 DSOV=1 RDIS=1 OPT_GPC=0x0 G0_OPT=0x1 G0_STAT=0x31 G1_5_OR=0x0 SCPM_C=0x30000711 SCPM_M=0x00000000 POD_M=0x0402ab21 PGOOD=0x1111 GLITCH=false
+  MSE_RESTORE: cmd -> 0x0000 ok=true readback=0x0000
+  MSE_TEMP: enabled PCI CMD 0x0000 -> 0x0002 (will restore after read)
+  MSE_RESTORE: cmd -> 0x0000 ok=true readback=0x0000
+  TRY [R300_S11_3192.0us] off_ms=300 req=3192.0us min_l23r_ms=60 tsc=true sentinel_ok=true
+  GPIO [R300_S11_3192.0us]: act=3203.4us l23e=true l23r=true P1PE(off=0x84000201,on=0x84000200) P1RE(low=0x84000200,hi=0x84000201) back_ms=None retrained=true RP_LNK=0xd8810042
+  RESULT [R300_S11_3192.0us]: NO_RETURN within 500 ms.
+  TRY [R_RECOVER] off_ms=300 req=100000.0us min_l23r_ms=0 tsc=false sentinel_ok=false
+  GPIO [R_RECOVER]: act=100000.0us l23e=true l23r=true P1PE(off=0x84000201,on=0x84000200) P1RE(low=0x84000200,hi=0x84000201) back_ms=Some(76) retrained=false RP_LNK=0xf0840042
+  MSE_TEMP: enabled PCI CMD 0x0000 -> 0x0002 (will restore after read)
+  RESULT [R_RECOVER]: rawBAR0=0x00000000 BOOT0=0xb74000a1 GFW=0x0001 FUSECTRL=0xe0040000 FUSEADDR=0x23f(resensed=false) CRC=0x4555 DSOV=1 RDIS=1 OPT_GPC=0x0 G0_OPT=0x1 G0_STAT=0x31 G1_5_OR=0x0 SCPM_C=0x30000711 SCPM_M=0x00000000 POD_M=0x0402ab21 PGOOD=0x1111 GLITCH=false
+  MSE_RESTORE: cmd -> 0x0000 ok=true readback=0x0000
+  MSE_TEMP: enabled PCI CMD 0x0000 -> 0x0002 (will restore after read)
+  MSE_RESTORE: cmd -> 0x0000 ok=true readback=0x0000
+  TRY [R300_S12_3193.0us] off_ms=300 req=3193.0us min_l23r_ms=60 tsc=true sentinel_ok=true
+  GPIO [R300_S12_3193.0us]: act=3204.4us l23e=true l23r=true P1PE(off=0x84000201,on=0x84000200) P1RE(low=0x84000200,hi=0x84000201) back_ms=None retrained=true RP_LNK=0xd8810042
+  RESULT [R300_S12_3193.0us]: NO_RETURN within 500 ms.
+  TRY [R_RECOVER] off_ms=300 req=100000.0us min_l23r_ms=0 tsc=false sentinel_ok=false
+  GPIO [R_RECOVER]: act=100000.0us l23e=true l23r=true P1PE(off=0x84000201,on=0x84000200) P1RE(low=0x84000200,hi=0x84000201) back_ms=Some(76) retrained=false RP_LNK=0xf0840042
+  MSE_TEMP: enabled PCI CMD 0x0000 -> 0x0002 (will restore after read)
+  RESULT [R_RECOVER]: rawBAR0=0x00000000 BOOT0=0xb74000a1 GFW=0x0001 FUSECTRL=0xe0040000 FUSEADDR=0x23f(resensed=false) CRC=0x4555 DSOV=1 RDIS=1 OPT_GPC=0x0 G0_OPT=0x1 G0_STAT=0x31 G1_5_OR=0x0 SCPM_C=0x30000711 SCPM_M=0x00000000 POD_M=0x0402ab21 PGOOD=0x1111 GLITCH=false
+  MSE_RESTORE: cmd -> 0x0000 ok=true readback=0x0000
+  MSE_TEMP: enabled PCI CMD 0x0000 -> 0x0002 (will restore after read)
+  MSE_RESTORE: cmd -> 0x0000 ok=true readback=0x0000
+  TRY [R300_S13_3194.0us] off_ms=300 req=3194.0us min_l23r_ms=60 tsc=true sentinel_ok=true
+  GPIO [R300_S13_3194.0us]: act=3205.3us l23e=true l23r=true P1PE(off=0x84000201,on=0x84000200) P1RE(low=0x84000200,hi=0x84000201) back_ms=None retrained=true RP_LNK=0xd8810042
+  RESULT [R300_S13_3194.0us]: NO_RETURN within 500 ms.
+  TRY [R_RECOVER] off_ms=300 req=100000.0us min_l23r_ms=0 tsc=false sentinel_ok=false
+  GPIO [R_RECOVER]: act=100000.0us l23e=true l23r=true P1PE(off=0x84000201,on=0x84000200) P1RE(low=0x84000200,hi=0x84000201) back_ms=Some(75) retrained=false RP_LNK=0xf0840042
+  MSE_TEMP: enabled PCI CMD 0x0000 -> 0x0002 (will restore after read)
+  RESULT [R_RECOVER]: rawBAR0=0x00000000 BOOT0=0xb74000a1 GFW=0x0001 FUSECTRL=0xe0040000 FUSEADDR=0x23f(resensed=false) CRC=0x4555 DSOV=1 RDIS=1 OPT_GPC=0x0 G0_OPT=0x1 G0_STAT=0x31 G1_5_OR=0x0 SCPM_C=0x30000711 SCPM_M=0x00000000 POD_M=0x0402ab21 PGOOD=0x1111 GLITCH=false
+  MSE_RESTORE: cmd -> 0x0000 ok=true readback=0x0000
+  MSE_TEMP: enabled PCI CMD 0x0000 -> 0x0002 (will restore after read)
+  MSE_RESTORE: cmd -> 0x0000 ok=true readback=0x0000
+  TRY [R300_S14_3195.0us] off_ms=300 req=3195.0us min_l23r_ms=60 tsc=true sentinel_ok=true
+  GPIO [R300_S14_3195.0us]: act=3206.3us l23e=true l23r=true P1PE(off=0x84000201,on=0x84000200) P1RE(low=0x84000200,hi=0x84000201) back_ms=None retrained=true RP_LNK=0xd8810042
+  RESULT [R300_S14_3195.0us]: NO_RETURN within 500 ms.
+  TRY [R_RECOVER] off_ms=300 req=100000.0us min_l23r_ms=0 tsc=false sentinel_ok=false
+  GPIO [R_RECOVER]: act=100000.0us l23e=true l23r=true P1PE(off=0x84000201,on=0x84000200) P1RE(low=0x84000200,hi=0x84000201) back_ms=Some(76) retrained=false RP_LNK=0xf0840042
+  MSE_TEMP: enabled PCI CMD 0x0000 -> 0x0002 (will restore after read)
+  RESULT [R_RECOVER]: rawBAR0=0x00000000 BOOT0=0xb74000a1 GFW=0x0001 FUSECTRL=0xe0040000 FUSEADDR=0x23f(resensed=false) CRC=0x4555 DSOV=1 RDIS=1 OPT_GPC=0x0 G0_OPT=0x1 G0_STAT=0x31 G1_5_OR=0x0 SCPM_C=0x30000711 SCPM_M=0x00000000 POD_M=0x0402ab21 PGOOD=0x1111 GLITCH=false
+  MSE_RESTORE: cmd -> 0x0000 ok=true readback=0x0000
+  MSE_TEMP: enabled PCI CMD 0x0000 -> 0x0002 (will restore after read)
+  MSE_RESTORE: cmd -> 0x0000 ok=true readback=0x0000
+  TRY [R300_S15_3196.0us] off_ms=300 req=3196.0us min_l23r_ms=60 tsc=true sentinel_ok=true
+  GPIO [R300_S15_3196.0us]: act=3207.3us l23e=true l23r=true P1PE(off=0x84000201,on=0x84000200) P1RE(low=0x84000200,hi=0x84000201) back_ms=None retrained=true RP_LNK=0xd8810042
+  RESULT [R300_S15_3196.0us]: NO_RETURN within 500 ms.
+  TRY [R_RECOVER] off_ms=300 req=100000.0us min_l23r_ms=0 tsc=false sentinel_ok=false
+  GPIO [R_RECOVER]: act=100000.0us l23e=true l23r=true P1PE(off=0x84000201,on=0x84000200) P1RE(low=0x84000200,hi=0x84000201) back_ms=Some(76) retrained=false RP_LNK=0xf0840042
+  MSE_TEMP: enabled PCI CMD 0x0000 -> 0x0002 (will restore after read)
+  RESULT [R_RECOVER]: rawBAR0=0x00000000 BOOT0=0xb74000a1 GFW=0x0001 FUSECTRL=0xe0040000 FUSEADDR=0x23f(resensed=false) CRC=0x4555 DSOV=1 RDIS=1 OPT_GPC=0x0 G0_OPT=0x1 G0_STAT=0x31 G1_5_OR=0x0 SCPM_C=0x30000711 SCPM_M=0x00000000 POD_M=0x0402ab21 PGOOD=0x1111 GLITCH=false
+  MSE_RESTORE: cmd -> 0x0000 ok=true readback=0x0000
+  MSE_TEMP: enabled PCI CMD 0x0000 -> 0x0002 (will restore after read)
+  MSE_RESTORE: cmd -> 0x0000 ok=true readback=0x0000
+  TRY [R300_S16_3197.0us] off_ms=300 req=3197.0us min_l23r_ms=60 tsc=true sentinel_ok=true
+  GPIO [R300_S16_3197.0us]: act=3208.3us l23e=true l23r=true P1PE(off=0x84000201,on=0x84000200) P1RE(low=0x84000200,hi=0x84000201) back_ms=None retrained=true RP_LNK=0xd8810042
+  RESULT [R300_S16_3197.0us]: NO_RETURN within 500 ms.
+  TRY [R_RECOVER] off_ms=300 req=100000.0us min_l23r_ms=0 tsc=false sentinel_ok=false
+  GPIO [R_RECOVER]: act=100000.0us l23e=true l23r=true P1PE(off=0x84000201,on=0x84000200) P1RE(low=0x84000200,hi=0x84000201) back_ms=Some(75) retrained=false RP_LNK=0xf0840042
+  MSE_TEMP: enabled PCI CMD 0x0000 -> 0x0002 (will restore after read)
+  RESULT [R_RECOVER]: rawBAR0=0x00000000 BOOT0=0xb74000a1 GFW=0x0001 FUSECTRL=0xe0040000 FUSEADDR=0x23f(resensed=false) CRC=0x4555 DSOV=1 RDIS=1 OPT_GPC=0x0 G0_OPT=0x1 G0_STAT=0x31 G1_5_OR=0x0 SCPM_C=0x30000711 SCPM_M=0x00000000 POD_M=0x0402ab21 PGOOD=0x1111 GLITCH=false
+  MSE_RESTORE: cmd -> 0x0000 ok=true readback=0x0000
+  MSE_TEMP: enabled PCI CMD 0x0000 -> 0x0002 (will restore after read)
+  MSE_RESTORE: cmd -> 0x0000 ok=true readback=0x0000
+  TRY [R300_S17_3198.0us] off_ms=300 req=3198.0us min_l23r_ms=60 tsc=true sentinel_ok=true
+  GPIO [R300_S17_3198.0us]: act=3209.1us l23e=true l23r=true P1PE(off=0x84000201,on=0x84000200) P1RE(low=0x84000200,hi=0x84000201) back_ms=None retrained=true RP_LNK=0xd8810042
+  RESULT [R300_S17_3198.0us]: NO_RETURN within 500 ms.
+  TRY [R_RECOVER] off_ms=300 req=100000.0us min_l23r_ms=0 tsc=false sentinel_ok=false
+  GPIO [R_RECOVER]: act=100000.0us l23e=true l23r=true P1PE(off=0x84000201,on=0x84000200) P1RE(low=0x84000200,hi=0x84000201) back_ms=Some(77) retrained=false RP_LNK=0xf0840042
+  MSE_TEMP: enabled PCI CMD 0x0000 -> 0x0002 (will restore after read)
+  RESULT [R_RECOVER]: rawBAR0=0x00000000 BOOT0=0xb74000a1 GFW=0x0001 FUSECTRL=0xe0040000 FUSEADDR=0x23f(resensed=false) CRC=0x4555 DSOV=1 RDIS=1 OPT_GPC=0x0 G0_OPT=0x1 G0_STAT=0x31 G1_5_OR=0x0 SCPM_C=0x30000711 SCPM_M=0x00000000 POD_M=0x0402ab21 PGOOD=0x1111 GLITCH=false
+  MSE_RESTORE: cmd -> 0x0000 ok=true readback=0x0000
+  MSE_TEMP: enabled PCI CMD 0x0000 -> 0x0002 (will restore after read)
+  MSE_RESTORE: cmd -> 0x0000 ok=true readback=0x0000
+  TRY [R300_S18_3199.0us] off_ms=300 req=3199.0us min_l23r_ms=60 tsc=true sentinel_ok=true
+  GPIO [R300_S18_3199.0us]: act=3210.4us l23e=true l23r=true P1PE(off=0x84000201,on=0x84000200) P1RE(low=0x84000200,hi=0x84000201) back_ms=None retrained=true RP_LNK=0xd8810042
+  RESULT [R300_S18_3199.0us]: NO_RETURN within 500 ms.
+  TRY [R_RECOVER] off_ms=300 req=100000.0us min_l23r_ms=0 tsc=false sentinel_ok=false
+  GPIO [R_RECOVER]: act=100000.0us l23e=true l23r=true P1PE(off=0x84000201,on=0x84000200) P1RE(low=0x84000200,hi=0x84000201) back_ms=Some(77) retrained=false RP_LNK=0xf0840042
+  MSE_TEMP: enabled PCI CMD 0x0000 -> 0x0002 (will restore after read)
+  RESULT [R_RECOVER]: rawBAR0=0x00000000 BOOT0=0xb74000a1 GFW=0x0001 FUSECTRL=0xe0040000 FUSEADDR=0x23f(resensed=false) CRC=0x4555 DSOV=1 RDIS=1 OPT_GPC=0x0 G0_OPT=0x1 G0_STAT=0x31 G1_5_OR=0x0 SCPM_C=0x30000711 SCPM_M=0x00000000 POD_M=0x0402ab21 PGOOD=0x1111 GLITCH=false
+  MSE_RESTORE: cmd -> 0x0000 ok=true readback=0x0000
+  MSE_TEMP: enabled PCI CMD 0x0000 -> 0x0002 (will restore after read)
+  MSE_RESTORE: cmd -> 0x0000 ok=true readback=0x0000
+  TRY [R300_S19_3200.0us] off_ms=300 req=3200.0us min_l23r_ms=60 tsc=true sentinel_ok=true
+  GPIO [R300_S19_3200.0us]: act=3211.4us l23e=true l23r=true P1PE(off=0x84000201,on=0x84000200) P1RE(low=0x84000200,hi=0x84000201) back_ms=None retrained=true RP_LNK=0xd8810042
+  RESULT [R300_S19_3200.0us]: NO_RETURN within 500 ms.
+  TRY [R_RECOVER] off_ms=300 req=100000.0us min_l23r_ms=0 tsc=false sentinel_ok=false
+  GPIO [R_RECOVER]: act=100000.0us l23e=true l23r=true P1PE(off=0x84000201,on=0x84000200) P1RE(low=0x84000200,hi=0x84000201) back_ms=Some(76) retrained=false RP_LNK=0xf0840042
+  MSE_TEMP: enabled PCI CMD 0x0000 -> 0x0002 (will restore after read)
+  RESULT [R_RECOVER]: rawBAR0=0x00000000 BOOT0=0xb74000a1 GFW=0x0001 FUSECTRL=0xe0040000 FUSEADDR=0x23f(resensed=false) CRC=0x4555 DSOV=1 RDIS=1 OPT_GPC=0x0 G0_OPT=0x1 G0_STAT=0x31 G1_5_OR=0x0 SCPM_C=0x30000711 SCPM_M=0x00000000 POD_M=0x0402ab21 PGOOD=0x1111 GLITCH=false
+  MSE_RESTORE: cmd -> 0x0000 ok=true readback=0x0000
+  MSE_TEMP: enabled PCI CMD 0x0000 -> 0x0002 (will restore after read)
+  MSE_RESTORE: cmd -> 0x0000 ok=true readback=0x0000
+  TRY [R300_S20_3201.0us] off_ms=300 req=3201.0us min_l23r_ms=60 tsc=true sentinel_ok=true
+  GPIO [R300_S20_3201.0us]: act=3212.2us l23e=true l23r=true P1PE(off=0x84000201,on=0x84000200) P1RE(low=0x84000200,hi=0x84000201) back_ms=None retrained=true RP_LNK=0xd8810042
+  RESULT [R300_S20_3201.0us]: NO_RETURN within 500 ms.
+  TRY [R_RECOVER] off_ms=300 req=100000.0us min_l23r_ms=0 tsc=false sentinel_ok=false
+  GPIO [R_RECOVER]: act=100000.0us l23e=true l23r=true P1PE(off=0x84000201,on=0x84000200) P1RE(low=0x84000200,hi=0x84000201) back_ms=Some(75) retrained=false RP_LNK=0xf0840042
+  MSE_TEMP: enabled PCI CMD 0x0000 -> 0x0002 (will restore after read)
+  RESULT [R_RECOVER]: rawBAR0=0x00000000 BOOT0=0xb74000a1 GFW=0x0001 FUSECTRL=0xe0040000 FUSEADDR=0x23f(resensed=false) CRC=0x4555 DSOV=1 RDIS=1 OPT_GPC=0x0 G0_OPT=0x1 G0_STAT=0x31 G1_5_OR=0x0 SCPM_C=0x30000711 SCPM_M=0x00000000 POD_M=0x0402ab21 PGOOD=0x1111 GLITCH=false
+  MSE_RESTORE: cmd -> 0x0000 ok=true readback=0x0000
+  MSE_TEMP: enabled PCI CMD 0x0000 -> 0x0002 (will restore after read)
+  MSE_RESTORE: cmd -> 0x0000 ok=true readback=0x0000
+  TRY [R300_S21_3202.0us] off_ms=300 req=3202.0us min_l23r_ms=60 tsc=true sentinel_ok=true
+  GPIO [R300_S21_3202.0us]: act=3213.4us l23e=true l23r=true P1PE(off=0x84000201,on=0x84000200) P1RE(low=0x84000200,hi=0x84000201) back_ms=None retrained=true RP_LNK=0xd8810042
+  RESULT [R300_S21_3202.0us]: NO_RETURN within 500 ms.
+  TRY [R_RECOVER] off_ms=300 req=100000.0us min_l23r_ms=0 tsc=false sentinel_ok=false
+  GPIO [R_RECOVER]: act=100000.0us l23e=true l23r=true P1PE(off=0x84000201,on=0x84000200) P1RE(low=0x84000200,hi=0x84000201) back_ms=Some(75) retrained=false RP_LNK=0xf0840042
+  MSE_TEMP: enabled PCI CMD 0x0000 -> 0x0002 (will restore after read)
+  RESULT [R_RECOVER]: rawBAR0=0x00000000 BOOT0=0xb74000a1 GFW=0x0001 FUSECTRL=0xe0040000 FUSEADDR=0x23f(resensed=false) CRC=0x4555 DSOV=1 RDIS=1 OPT_GPC=0x0 G0_OPT=0x1 G0_STAT=0x31 G1_5_OR=0x0 SCPM_C=0x30000711 SCPM_M=0x00000000 POD_M=0x0402ab21 PGOOD=0x1111 GLITCH=false
+  MSE_RESTORE: cmd -> 0x0000 ok=true readback=0x0000
+  MSE_TEMP: enabled PCI CMD 0x0000 -> 0x0002 (will restore after read)
+  MSE_RESTORE: cmd -> 0x0000 ok=true readback=0x0000
+  TRY [R300_S22_3203.0us] off_ms=300 req=3203.0us min_l23r_ms=60 tsc=true sentinel_ok=true
+  GPIO [R300_S22_3203.0us]: act=3214.3us l23e=true l23r=true P1PE(off=0x84000201,on=0x84000200) P1RE(low=0x84000200,hi=0x84000201) back_ms=Some(32) retrained=false RP_LNK=0xf0810042
+  MSE_TEMP: enabled PCI CMD 0x0000 -> 0x0002 (will restore after read)
+  RESULT [R300_S22_3203.0us]: rawBAR0=0x00000000 BOOT0=0xb74000a1 GFW=0x0000 FUSECTRL=0xe0040000 FUSEADDR=0x23f(resensed=true) CRC=0x4557 DSOV=1 RDIS=1 OPT_GPC=0x0 G0_OPT=0x1 G0_STAT=0x31 G1_5_OR=0x0 SCPM_C=0x30000711 SCPM_M=0x00000001 POD_M=0x0400aa00 PGOOD=0x1111 GLITCH=true
+  !!! GLITCH / ANOMALY DETECTED ON [R300_S22_3203.0us] — DUMPING FULL GPC MATRIX !!!
+    G0: OPT=0x00000001 RECONF=0x00000000 CTRL=0x00000000 OVR=0x00000000 STAT=0x00000031
+    G1: OPT=0x00000000 RECONF=0x00000000 CTRL=0x00000000 OVR=0x00000000 STAT=0x00000030
+    G2: OPT=0x00000000 RECONF=0x00000000 CTRL=0x00000000 OVR=0x00000000 STAT=0x00000030
+    G3: OPT=0x00000000 RECONF=0x00000000 CTRL=0x00000000 OVR=0x00000000 STAT=0x00000030
+    G4: OPT=0x00000000 RECONF=0x00000000 CTRL=0x00000000 OVR=0x00000000 STAT=0x00000030
+    G5: OPT=0x00000000 RECONF=0x00000000 CTRL=0x00000000 OVR=0x00000000 STAT=0x00000030
+  MSE_RESTORE: cmd -> 0x0000 ok=true readback=0x0000
+  MSE_TEMP: enabled PCI CMD 0x0000 -> 0x0002 (will restore after read)
+  MSE_RESTORE: cmd -> 0x0000 ok=true readback=0x0000
+  REGIME off=300ms DONE: bracket=[3189.0..3191.3]us final_servo=3202.5us
+
+  === REGIME off_ms=80ms (search=1200.0..3400.0 us) ===
+  MSE_TEMP: enabled PCI CMD 0x0000 -> 0x0002 (will restore after read)
+  MSE_RESTORE: cmd -> 0x0000 ok=true readback=0x0000
+  TRY [R80_S01_2300.0us] off_ms=80 req=2300.0us min_l23r_ms=60 tsc=true sentinel_ok=true
+  GPIO [R80_S01_2300.0us]: act=2311.7us l23e=true l23r=true P1PE(off=0x84000201,on=0x84000200) P1RE(low=0x84000200,hi=0x84000201) back_ms=None retrained=true RP_LNK=0xd8810042
+  RESULT [R80_S01_2300.0us]: NO_RETURN within 500 ms.
+  TRY [R_RECOVER] off_ms=300 req=100000.0us min_l23r_ms=0 tsc=false sentinel_ok=false
+  GPIO [R_RECOVER]: act=100000.0us l23e=true l23r=true P1PE(off=0x84000201,on=0x84000200) P1RE(low=0x84000200,hi=0x84000201) back_ms=Some(75) retrained=false RP_LNK=0xf0840042
+  MSE_TEMP: enabled PCI CMD 0x0000 -> 0x0002 (will restore after read)
+  RESULT [R_RECOVER]: rawBAR0=0x00000000 BOOT0=0xb74000a1 GFW=0x0001 FUSECTRL=0xe0040000 FUSEADDR=0x23f(resensed=false) CRC=0x4555 DSOV=1 RDIS=1 OPT_GPC=0x0 G0_OPT=0x1 G0_STAT=0x31 G1_5_OR=0x0 SCPM_C=0x30000711 SCPM_M=0x00000000 POD_M=0x0402ab21 PGOOD=0x1111 GLITCH=false
+  MSE_RESTORE: cmd -> 0x0000 ok=true readback=0x0000
+  MSE_TEMP: enabled PCI CMD 0x0000 -> 0x0002 (will restore after read)
+  MSE_RESTORE: cmd -> 0x0000 ok=true readback=0x0000
+  TRY [R80_S02_2850.0us] off_ms=80 req=2850.0us min_l23r_ms=60 tsc=true sentinel_ok=true
+  GPIO [R80_S02_2850.0us]: act=2861.4us l23e=true l23r=true P1PE(off=0x84000201,on=0x84000200) P1RE(low=0x84000200,hi=0x84000201) back_ms=None retrained=true RP_LNK=0xd8810042
+  RESULT [R80_S02_2850.0us]: NO_RETURN within 500 ms.
+  TRY [R_RECOVER] off_ms=300 req=100000.0us min_l23r_ms=0 tsc=false sentinel_ok=false
+  GPIO [R_RECOVER]: act=100000.0us l23e=true l23r=true P1PE(off=0x84000201,on=0x84000200) P1RE(low=0x84000200,hi=0x84000201) back_ms=Some(75) retrained=false RP_LNK=0xf0840042
+  MSE_TEMP: enabled PCI CMD 0x0000 -> 0x0002 (will restore after read)
+  RESULT [R_RECOVER]: rawBAR0=0x00000000 BOOT0=0xb74000a1 GFW=0x0001 FUSECTRL=0xe0040000 FUSEADDR=0x23f(resensed=false) CRC=0x4555 DSOV=1 RDIS=1 OPT_GPC=0x0 G0_OPT=0x1 G0_STAT=0x31 G1_5_OR=0x0 SCPM_C=0x30000711 SCPM_M=0x00000000 POD_M=0x0402ab21 PGOOD=0x1111 GLITCH=false
+  MSE_RESTORE: cmd -> 0x0000 ok=true readback=0x0000
+  MSE_TEMP: enabled PCI CMD 0x0000 -> 0x0002 (will restore after read)
+  MSE_RESTORE: cmd -> 0x0000 ok=true readback=0x0000
+  TRY [R80_S03_3125.0us] off_ms=80 req=3125.0us min_l23r_ms=60 tsc=true sentinel_ok=true
+  GPIO [R80_S03_3125.0us]: act=3136.3us l23e=true l23r=true P1PE(off=0x84000201,on=0x84000200) P1RE(low=0x84000200,hi=0x84000201) back_ms=None retrained=true RP_LNK=0xd8810042
+  RESULT [R80_S03_3125.0us]: NO_RETURN within 500 ms.
+  TRY [R_RECOVER] off_ms=300 req=100000.0us min_l23r_ms=0 tsc=false sentinel_ok=false
+  GPIO [R_RECOVER]: act=100000.0us l23e=true l23r=true P1PE(off=0x84000201,on=0x84000200) P1RE(low=0x84000200,hi=0x84000201) back_ms=Some(76) retrained=false RP_LNK=0xf0840042
+  MSE_TEMP: enabled PCI CMD 0x0000 -> 0x0002 (will restore after read)
+  RESULT [R_RECOVER]: rawBAR0=0x00000000 BOOT0=0xb74000a1 GFW=0x0001 FUSECTRL=0xe0040000 FUSEADDR=0x23f(resensed=false) CRC=0x4555 DSOV=1 RDIS=1 OPT_GPC=0x0 G0_OPT=0x1 G0_STAT=0x31 G1_5_OR=0x0 SCPM_C=0x30000711 SCPM_M=0x00000000 POD_M=0x0402ab21 PGOOD=0x1111 GLITCH=false
+  MSE_RESTORE: cmd -> 0x0000 ok=true readback=0x0000
+  MSE_TEMP: enabled PCI CMD 0x0000 -> 0x0002 (will restore after read)
+  MSE_RESTORE: cmd -> 0x0000 ok=true readback=0x0000
+  TRY [R80_S04_3262.5us] off_ms=80 req=3262.5us min_l23r_ms=60 tsc=true sentinel_ok=true
+  GPIO [R80_S04_3262.5us]: act=3273.9us l23e=true l23r=true P1PE(off=0x84000201,on=0x84000200) P1RE(low=0x84000200,hi=0x84000201) back_ms=Some(110) retrained=false RP_LNK=0xf0810042
+  MSE_TEMP: enabled PCI CMD 0x0000 -> 0x0002 (will restore after read)
+  RESULT [R80_S04_3262.5us]: rawBAR0=0x00000000 BOOT0=0xb74000a1 GFW=0x0001 FUSECTRL=0xe0040000 FUSEADDR=0x23f(resensed=true) CRC=0x4555 DSOV=1 RDIS=1 OPT_GPC=0x0 G0_OPT=0x1 G0_STAT=0x31 G1_5_OR=0x0 SCPM_C=0x30000711 SCPM_M=0x00000001 POD_M=0x0400aa00 PGOOD=0x1111 GLITCH=true
+  !!! GLITCH / ANOMALY DETECTED ON [R80_S04_3262.5us] — DUMPING FULL GPC MATRIX !!!
+    G0: OPT=0x00000001 RECONF=0x00000000 CTRL=0x00000000 OVR=0x00000000 STAT=0x00000031
+    G1: OPT=0x00000000 RECONF=0x00000000 CTRL=0x00000000 OVR=0x00000000 STAT=0x00000030
+    G2: OPT=0x00000000 RECONF=0x00000000 CTRL=0x00000000 OVR=0x00000000 STAT=0x00000030
+    G3: OPT=0x00000000 RECONF=0x00000000 CTRL=0x00000000 OVR=0x00000000 STAT=0x00000030
+    G4: OPT=0x00000000 RECONF=0x00000000 CTRL=0x00000000 OVR=0x00000000 STAT=0x00000030
+    G5: OPT=0x00000000 RECONF=0x00000000 CTRL=0x00000000 OVR=0x00000000 STAT=0x00000030
+  MSE_RESTORE: cmd -> 0x0000 ok=true readback=0x0000
+  MSE_TEMP: enabled PCI CMD 0x0000 -> 0x0002 (will restore after read)
+  MSE_RESTORE: cmd -> 0x0000 ok=true readback=0x0000
+  MSE_TEMP: enabled PCI CMD 0x0000 -> 0x0002 (will restore after read)
+  MSE_RESTORE: cmd -> 0x0000 ok=true readback=0x0000
+  TRY [R80_S05_3193.7us] off_ms=80 req=3193.7us min_l23r_ms=60 tsc=true sentinel_ok=true
+  GPIO [R80_S05_3193.7us]: act=3205.0us l23e=true l23r=true P1PE(off=0x84000201,on=0x84000200) P1RE(low=0x84000200,hi=0x84000201) back_ms=None retrained=true RP_LNK=0xd8810042
+  RESULT [R80_S05_3193.7us]: NO_RETURN within 500 ms.
+  TRY [R_RECOVER] off_ms=300 req=100000.0us min_l23r_ms=0 tsc=false sentinel_ok=false
+  GPIO [R_RECOVER]: act=100000.0us l23e=true l23r=true P1PE(off=0x84000201,on=0x84000200) P1RE(low=0x84000200,hi=0x84000201) back_ms=Some(76) retrained=false RP_LNK=0xf0840042
+  MSE_TEMP: enabled PCI CMD 0x0000 -> 0x0002 (will restore after read)
+  RESULT [R_RECOVER]: rawBAR0=0x00000000 BOOT0=0xb74000a1 GFW=0x0001 FUSECTRL=0xe0040000 FUSEADDR=0x23f(resensed=false) CRC=0x4555 DSOV=1 RDIS=1 OPT_GPC=0x0 G0_OPT=0x1 G0_STAT=0x31 G1_5_OR=0x0 SCPM_C=0x30000711 SCPM_M=0x00000000 POD_M=0x0402ab21 PGOOD=0x1111 GLITCH=false
+  MSE_RESTORE: cmd -> 0x0000 ok=true readback=0x0000
+  MSE_TEMP: enabled PCI CMD 0x0000 -> 0x0002 (will restore after read)
+  MSE_RESTORE: cmd -> 0x0000 ok=true readback=0x0000
+  TRY [R80_S06_3228.1us] off_ms=80 req=3228.1us min_l23r_ms=60 tsc=true sentinel_ok=true
+  GPIO [R80_S06_3228.1us]: act=3239.5us l23e=true l23r=true P1PE(off=0x84000201,on=0x84000200) P1RE(low=0x84000200,hi=0x84000201) back_ms=Some(33) retrained=false RP_LNK=0xf0810042
+  MSE_TEMP: enabled PCI CMD 0x0000 -> 0x0002 (will restore after read)
+  RESULT [R80_S06_3228.1us]: rawBAR0=0x00000000 BOOT0=0xb74000a1 GFW=0x0000 FUSECTRL=0xe0040000 FUSEADDR=0x23f(resensed=true) CRC=0x4555 DSOV=1 RDIS=1 OPT_GPC=0x0 G0_OPT=0x1 G0_STAT=0x31 G1_5_OR=0x0 SCPM_C=0x30000711 SCPM_M=0x00000001 POD_M=0x0400aa00 PGOOD=0x1111 GLITCH=true
+  !!! GLITCH / ANOMALY DETECTED ON [R80_S06_3228.1us] — DUMPING FULL GPC MATRIX !!!
+    G0: OPT=0x00000001 RECONF=0x00000000 CTRL=0x00000000 OVR=0x00000000 STAT=0x00000031
+    G1: OPT=0x00000000 RECONF=0x00000000 CTRL=0x00000000 OVR=0x00000000 STAT=0x00000030
+    G2: OPT=0x00000000 RECONF=0x00000000 CTRL=0x00000000 OVR=0x00000000 STAT=0x00000030
+    G3: OPT=0x00000000 RECONF=0x00000000 CTRL=0x00000000 OVR=0x00000000 STAT=0x00000030
+    G4: OPT=0x00000000 RECONF=0x00000000 CTRL=0x00000000 OVR=0x00000000 STAT=0x00000030
+    G5: OPT=0x00000000 RECONF=0x00000000 CTRL=0x00000000 OVR=0x00000000 STAT=0x00000030
+  MSE_RESTORE: cmd -> 0x0000 ok=true readback=0x0000
+  MSE_TEMP: enabled PCI CMD 0x0000 -> 0x0002 (will restore after read)
+  MSE_RESTORE: cmd -> 0x0000 ok=true readback=0x0000
+  MSE_TEMP: enabled PCI CMD 0x0000 -> 0x0002 (will restore after read)
+  MSE_RESTORE: cmd -> 0x0000 ok=true readback=0x0000
+  TRY [R80_S07_3210.9us] off_ms=80 req=3210.9us min_l23r_ms=60 tsc=true sentinel_ok=true
+  GPIO [R80_S07_3210.9us]: act=3222.3us l23e=true l23r=true P1PE(off=0x84000201,on=0x84000200) P1RE(low=0x84000200,hi=0x84000201) back_ms=Some(32) retrained=false RP_LNK=0xf0810042
+  MSE_TEMP: enabled PCI CMD 0x0000 -> 0x0002 (will restore after read)
+  RESULT [R80_S07_3210.9us]: rawBAR0=0x00000000 BOOT0=0xb74000a1 GFW=0x0000 FUSECTRL=0xe0040000 FUSEADDR=0x23f(resensed=true) CRC=0x4557 DSOV=1 RDIS=1 OPT_GPC=0x0 G0_OPT=0x1 G0_STAT=0x31 G1_5_OR=0x0 SCPM_C=0x30000711 SCPM_M=0x00000001 POD_M=0x0400aa00 PGOOD=0x1111 GLITCH=true
+  !!! GLITCH / ANOMALY DETECTED ON [R80_S07_3210.9us] — DUMPING FULL GPC MATRIX !!!
+    G0: OPT=0x00000001 RECONF=0x00000000 CTRL=0x00000000 OVR=0x00000000 STAT=0x00000031
+    G1: OPT=0x00000000 RECONF=0x00000000 CTRL=0x00000000 OVR=0x00000000 STAT=0x00000030
+    G2: OPT=0x00000000 RECONF=0x00000000 CTRL=0x00000000 OVR=0x00000000 STAT=0x00000030
+    G3: OPT=0x00000000 RECONF=0x00000000 CTRL=0x00000000 OVR=0x00000000 STAT=0x00000030
+    G4: OPT=0x00000000 RECONF=0x00000000 CTRL=0x00000000 OVR=0x00000000 STAT=0x00000030
+    G5: OPT=0x00000000 RECONF=0x00000000 CTRL=0x00000000 OVR=0x00000000 STAT=0x00000030
+  MSE_RESTORE: cmd -> 0x0000 ok=true readback=0x0000
+  MSE_TEMP: enabled PCI CMD 0x0000 -> 0x0002 (will restore after read)
+  MSE_RESTORE: cmd -> 0x0000 ok=true readback=0x0000
+  MSE_TEMP: enabled PCI CMD 0x0000 -> 0x0002 (will restore after read)
+  SEC_SNAP [CRC4557_R80_S07_3210.9us]: EN_SW=0x0 DSOV=0x1 RDIS=0x1 PRIV_SEC_EN=0x1 DEVID_DIS=0x1 FEAT_DIS=0x0
+  EXT_PLMS [CRC4557_R80_S07_3210.9us]: FEAT=0xffffff8f PS18=0x0004cb8f I2C2=0x8014ffcf WPR=0x0004cb8f | PMU=0xbadf5620 GSP=0xbadf5620 SEC2=0xbadf5620
+  FUSE_PLMS [CRC4557_R80_S07_3210.9us]: d0=ffffffff d4=fffffffc d8=ffffff8f dc=ffffffff e0=ffffff8f e4=ffffff8f e8=fffffffc ec=fffffffc f0=fffffffc f4=ffffff8f f8=ffffffff fc=ffffffff
+    G0: OPT=0x00000001 CTRL=0x00000000 OVR=0x00000000 STAT=0x00000031 DEF=0x00000000 CP=0x00000000
+    G1: OPT=0x00000000 CTRL=0x00000000 OVR=0x00000000 STAT=0x00000030 DEF=0x00000024 CP=0x00000000
+    G2: OPT=0x00000000 CTRL=0x00000000 OVR=0x00000000 STAT=0x00000030 DEF=0x0000001f CP=0x00000000
+    G3: OPT=0x00000000 CTRL=0x00000000 OVR=0x00000000 STAT=0x00000030 DEF=0x00000017 CP=0x00000000
+  MSE_RESTORE: cmd -> 0x0000 ok=true readback=0x0000
+  MSE_TEMP: enabled PCI CMD 0x0000 -> 0x0002 (will restore after read)
+  MSE_RESTORE: cmd -> 0x0000 ok=true readback=0x0000
+  TRY [R80_S08_3202.3us] off_ms=80 req=3202.3us min_l23r_ms=60 tsc=true sentinel_ok=true
+  GPIO [R80_S08_3202.3us]: act=3213.4us l23e=true l23r=true P1PE(off=0x84000201,on=0x84000200) P1RE(low=0x84000200,hi=0x84000201) back_ms=None retrained=true RP_LNK=0xd8810042
+  RESULT [R80_S08_3202.3us]: NO_RETURN within 500 ms.
+  TRY [R_RECOVER] off_ms=300 req=100000.0us min_l23r_ms=0 tsc=false sentinel_ok=false
+  GPIO [R_RECOVER]: act=100000.0us l23e=true l23r=true P1PE(off=0x84000201,on=0x84000200) P1RE(low=0x84000200,hi=0x84000201) back_ms=Some(75) retrained=false RP_LNK=0xf0840042
+  MSE_TEMP: enabled PCI CMD 0x0000 -> 0x0002 (will restore after read)
+  RESULT [R_RECOVER]: rawBAR0=0x00000000 BOOT0=0xb74000a1 GFW=0x0001 FUSECTRL=0xe0040000 FUSEADDR=0x23f(resensed=false) CRC=0x4555 DSOV=1 RDIS=1 OPT_GPC=0x0 G0_OPT=0x1 G0_STAT=0x31 G1_5_OR=0x0 SCPM_C=0x30000711 SCPM_M=0x00000000 POD_M=0x0402ab21 PGOOD=0x1111 GLITCH=false
+  MSE_RESTORE: cmd -> 0x0000 ok=true readback=0x0000
+  [SERVO off=80ms] Locked [3202.3..3210.9]us -> 0.5us sniper at 3203.3us
+  MSE_TEMP: enabled PCI CMD 0x0000 -> 0x0002 (will restore after read)
+  MSE_RESTORE: cmd -> 0x0000 ok=true readback=0x0000
+  TRY [R80_S09_3203.3us] off_ms=80 req=3203.3us min_l23r_ms=60 tsc=true sentinel_ok=true
+  GPIO [R80_S09_3203.3us]: act=3214.7us l23e=true l23r=true P1PE(off=0x84000201,on=0x84000200) P1RE(low=0x84000200,hi=0x84000201) back_ms=None retrained=true RP_LNK=0xd8810042
+  RESULT [R80_S09_3203.3us]: NO_RETURN within 500 ms.
+  TRY [R_RECOVER] off_ms=300 req=100000.0us min_l23r_ms=0 tsc=false sentinel_ok=false
+  GPIO [R_RECOVER]: act=100000.0us l23e=true l23r=true P1PE(off=0x84000201,on=0x84000200) P1RE(low=0x84000200,hi=0x84000201) back_ms=Some(75) retrained=false RP_LNK=0xf0840042
+  MSE_TEMP: enabled PCI CMD 0x0000 -> 0x0002 (will restore after read)
+  RESULT [R_RECOVER]: rawBAR0=0x00000000 BOOT0=0xb74000a1 GFW=0x0001 FUSECTRL=0xe0040000 FUSEADDR=0x23f(resensed=false) CRC=0x4555 DSOV=1 RDIS=1 OPT_GPC=0x0 G0_OPT=0x1 G0_STAT=0x31 G1_5_OR=0x0 SCPM_C=0x30000711 SCPM_M=0x00000000 POD_M=0x0402ab21 PGOOD=0x1111 GLITCH=false
+  MSE_RESTORE: cmd -> 0x0000 ok=true readback=0x0000
+  MSE_TEMP: enabled PCI CMD 0x0000 -> 0x0002 (will restore after read)
+  MSE_RESTORE: cmd -> 0x0000 ok=true readback=0x0000
+  TRY [R80_S10_3204.3us] off_ms=80 req=3204.3us min_l23r_ms=60 tsc=true sentinel_ok=true
+  GPIO [R80_S10_3204.3us]: act=3215.5us l23e=true l23r=true P1PE(off=0x84000201,on=0x84000200) P1RE(low=0x84000200,hi=0x84000201) back_ms=None retrained=true RP_LNK=0xd8810042
+  RESULT [R80_S10_3204.3us]: NO_RETURN within 500 ms.
+  TRY [R_RECOVER] off_ms=300 req=100000.0us min_l23r_ms=0 tsc=false sentinel_ok=false
+  GPIO [R_RECOVER]: act=100000.0us l23e=true l23r=true P1PE(off=0x84000201,on=0x84000200) P1RE(low=0x84000200,hi=0x84000201) back_ms=Some(76) retrained=false RP_LNK=0xf0840042
+  MSE_TEMP: enabled PCI CMD 0x0000 -> 0x0002 (will restore after read)
+  RESULT [R_RECOVER]: rawBAR0=0x00000000 BOOT0=0xb74000a1 GFW=0x0001 FUSECTRL=0xe0040000 FUSEADDR=0x23f(resensed=false) CRC=0x4555 DSOV=1 RDIS=1 OPT_GPC=0x0 G0_OPT=0x1 G0_STAT=0x31 G1_5_OR=0x0 SCPM_C=0x30000711 SCPM_M=0x00000000 POD_M=0x0402ab21 PGOOD=0x1111 GLITCH=false
+  MSE_RESTORE: cmd -> 0x0000 ok=true readback=0x0000
+  MSE_TEMP: enabled PCI CMD 0x0000 -> 0x0002 (will restore after read)
+  MSE_RESTORE: cmd -> 0x0000 ok=true readback=0x0000
+  TRY [R80_S11_3205.3us] off_ms=80 req=3205.3us min_l23r_ms=60 tsc=true sentinel_ok=true
+  GPIO [R80_S11_3205.3us]: act=3216.4us l23e=true l23r=true P1PE(off=0x84000201,on=0x84000200) P1RE(low=0x84000200,hi=0x84000201) back_ms=None retrained=true RP_LNK=0xd8810042
+  RESULT [R80_S11_3205.3us]: NO_RETURN within 500 ms.
+  TRY [R_RECOVER] off_ms=300 req=100000.0us min_l23r_ms=0 tsc=false sentinel_ok=false
+  GPIO [R_RECOVER]: act=100000.0us l23e=true l23r=true P1PE(off=0x84000201,on=0x84000200) P1RE(low=0x84000200,hi=0x84000201) back_ms=Some(77) retrained=false RP_LNK=0xf0840042
+  MSE_TEMP: enabled PCI CMD 0x0000 -> 0x0002 (will restore after read)
+  RESULT [R_RECOVER]: rawBAR0=0x00000000 BOOT0=0xb74000a1 GFW=0x0001 FUSECTRL=0xe0040000 FUSEADDR=0x23f(resensed=false) CRC=0x4555 DSOV=1 RDIS=1 OPT_GPC=0x0 G0_OPT=0x1 G0_STAT=0x31 G1_5_OR=0x0 SCPM_C=0x30000711 SCPM_M=0x00000000 POD_M=0x0402ab21 PGOOD=0x1111 GLITCH=false
+  MSE_RESTORE: cmd -> 0x0000 ok=true readback=0x0000
+  MSE_TEMP: enabled PCI CMD 0x0000 -> 0x0002 (will restore after read)
+  MSE_RESTORE: cmd -> 0x0000 ok=true readback=0x0000
+  TRY [R80_S12_3206.3us] off_ms=80 req=3206.3us min_l23r_ms=60 tsc=true sentinel_ok=true
+  GPIO [R80_S12_3206.3us]: act=3217.7us l23e=true l23r=true P1PE(off=0x84000201,on=0x84000200) P1RE(low=0x84000200,hi=0x84000201) back_ms=None retrained=true RP_LNK=0xd8810042
+  RESULT [R80_S12_3206.3us]: NO_RETURN within 500 ms.
+  TRY [R_RECOVER] off_ms=300 req=100000.0us min_l23r_ms=0 tsc=false sentinel_ok=false
+  GPIO [R_RECOVER]: act=100000.0us l23e=true l23r=true P1PE(off=0x84000201,on=0x84000200) P1RE(low=0x84000200,hi=0x84000201) back_ms=Some(77) retrained=false RP_LNK=0xf0840042
+  MSE_TEMP: enabled PCI CMD 0x0000 -> 0x0002 (will restore after read)
+  RESULT [R_RECOVER]: rawBAR0=0x00000000 BOOT0=0xb74000a1 GFW=0x0001 FUSECTRL=0xe0040000 FUSEADDR=0x23f(resensed=false) CRC=0x4555 DSOV=1 RDIS=1 OPT_GPC=0x0 G0_OPT=0x1 G0_STAT=0x31 G1_5_OR=0x0 SCPM_C=0x30000711 SCPM_M=0x00000000 POD_M=0x0402ab21 PGOOD=0x1111 GLITCH=false
+  MSE_RESTORE: cmd -> 0x0000 ok=true readback=0x0000
+  MSE_TEMP: enabled PCI CMD 0x0000 -> 0x0002 (will restore after read)
+  MSE_RESTORE: cmd -> 0x0000 ok=true readback=0x0000
+  TRY [R80_S13_3207.3us] off_ms=80 req=3207.3us min_l23r_ms=60 tsc=true sentinel_ok=true
+  GPIO [R80_S13_3207.3us]: act=3218.8us l23e=true l23r=true P1PE(off=0x84000201,on=0x84000200) P1RE(low=0x84000200,hi=0x84000201) back_ms=None retrained=true RP_LNK=0xd8810042
+  RESULT [R80_S13_3207.3us]: NO_RETURN within 500 ms.
+  TRY [R_RECOVER] off_ms=300 req=100000.0us min_l23r_ms=0 tsc=false sentinel_ok=false
+  GPIO [R_RECOVER]: act=100000.0us l23e=true l23r=true P1PE(off=0x84000201,on=0x84000200) P1RE(low=0x84000200,hi=0x84000201) back_ms=Some(76) retrained=false RP_LNK=0xf0840042
+  MSE_TEMP: enabled PCI CMD 0x0000 -> 0x0002 (will restore after read)
+  RESULT [R_RECOVER]: rawBAR0=0x00000000 BOOT0=0xb74000a1 GFW=0x0001 FUSECTRL=0xe0040000 FUSEADDR=0x23f(resensed=false) CRC=0x4555 DSOV=1 RDIS=1 OPT_GPC=0x0 G0_OPT=0x1 G0_STAT=0x31 G1_5_OR=0x0 SCPM_C=0x30000711 SCPM_M=0x00000000 POD_M=0x0402ab21 PGOOD=0x1111 GLITCH=false
+  MSE_RESTORE: cmd -> 0x0000 ok=true readback=0x0000
+  MSE_TEMP: enabled PCI CMD 0x0000 -> 0x0002 (will restore after read)
+  MSE_RESTORE: cmd -> 0x0000 ok=true readback=0x0000
+  TRY [R80_S14_3208.3us] off_ms=80 req=3208.3us min_l23r_ms=60 tsc=true sentinel_ok=true
+  GPIO [R80_S14_3208.3us]: act=3219.4us l23e=true l23r=true P1PE(off=0x84000201,on=0x84000200) P1RE(low=0x84000200,hi=0x84000201) back_ms=Some(33) retrained=false RP_LNK=0xf0810042
+  MSE_TEMP: enabled PCI CMD 0x0000 -> 0x0002 (will restore after read)
+  RESULT [R80_S14_3208.3us]: rawBAR0=0x00000000 BOOT0=0xb74000a1 GFW=0x0000 FUSECTRL=0xe0040000 FUSEADDR=0x23f(resensed=true) CRC=0x4557 DSOV=1 RDIS=1 OPT_GPC=0x0 G0_OPT=0x1 G0_STAT=0x31 G1_5_OR=0x0 SCPM_C=0x30000711 SCPM_M=0x00000001 POD_M=0x0400aa00 PGOOD=0x1111 GLITCH=true
+  !!! GLITCH / ANOMALY DETECTED ON [R80_S14_3208.3us] — DUMPING FULL GPC MATRIX !!!
+    G0: OPT=0x00000001 RECONF=0x00000000 CTRL=0x00000000 OVR=0x00000000 STAT=0x00000031
+    G1: OPT=0x00000000 RECONF=0x00000000 CTRL=0x00000000 OVR=0x00000000 STAT=0x00000030
+    G2: OPT=0x00000000 RECONF=0x00000000 CTRL=0x00000000 OVR=0x00000000 STAT=0x00000030
+    G3: OPT=0x00000000 RECONF=0x00000000 CTRL=0x00000000 OVR=0x00000000 STAT=0x00000030
+    G4: OPT=0x00000000 RECONF=0x00000000 CTRL=0x00000000 OVR=0x00000000 STAT=0x00000030
+    G5: OPT=0x00000000 RECONF=0x00000000 CTRL=0x00000000 OVR=0x00000000 STAT=0x00000030
+  MSE_RESTORE: cmd -> 0x0000 ok=true readback=0x0000
+  MSE_TEMP: enabled PCI CMD 0x0000 -> 0x0002 (will restore after read)
+  MSE_RESTORE: cmd -> 0x0000 ok=true readback=0x0000
+  MSE_TEMP: enabled PCI CMD 0x0000 -> 0x0002 (will restore after read)
+  MSE_RESTORE: cmd -> 0x0000 ok=true readback=0x0000
+  TRY [R80_S15_3207.8us] off_ms=80 req=3207.8us min_l23r_ms=60 tsc=true sentinel_ok=true
+  GPIO [R80_S15_3207.8us]: act=3219.1us l23e=true l23r=true P1PE(off=0x84000201,on=0x84000200) P1RE(low=0x84000200,hi=0x84000201) back_ms=Some(33) retrained=false RP_LNK=0xf0810042
+  MSE_TEMP: enabled PCI CMD 0x0000 -> 0x0002 (will restore after read)
+  RESULT [R80_S15_3207.8us]: rawBAR0=0x00000000 BOOT0=0xb74000a1 GFW=0x0000 FUSECTRL=0xe0040000 FUSEADDR=0x23f(resensed=true) CRC=0x4557 DSOV=1 RDIS=1 OPT_GPC=0x0 G0_OPT=0x1 G0_STAT=0x31 G1_5_OR=0x0 SCPM_C=0x30000711 SCPM_M=0x00000001 POD_M=0x0400aa00 PGOOD=0x1111 GLITCH=true
+  !!! GLITCH / ANOMALY DETECTED ON [R80_S15_3207.8us] — DUMPING FULL GPC MATRIX !!!
+    G0: OPT=0x00000001 RECONF=0x00000000 CTRL=0x00000000 OVR=0x00000000 STAT=0x00000031
+    G1: OPT=0x00000000 RECONF=0x00000000 CTRL=0x00000000 OVR=0x00000000 STAT=0x00000030
+    G2: OPT=0x00000000 RECONF=0x00000000 CTRL=0x00000000 OVR=0x00000000 STAT=0x00000030
+    G3: OPT=0x00000000 RECONF=0x00000000 CTRL=0x00000000 OVR=0x00000000 STAT=0x00000030
+    G4: OPT=0x00000000 RECONF=0x00000000 CTRL=0x00000000 OVR=0x00000000 STAT=0x00000030
+    G5: OPT=0x00000000 RECONF=0x00000000 CTRL=0x00000000 OVR=0x00000000 STAT=0x00000030
+  MSE_RESTORE: cmd -> 0x0000 ok=true readback=0x0000
+  MSE_TEMP: enabled PCI CMD 0x0000 -> 0x0002 (will restore after read)
+  MSE_RESTORE: cmd -> 0x0000 ok=true readback=0x0000
+  MSE_TEMP: enabled PCI CMD 0x0000 -> 0x0002 (will restore after read)
+  MSE_RESTORE: cmd -> 0x0000 ok=true readback=0x0000
+  TRY [R80_S16_3207.3us] off_ms=80 req=3207.3us min_l23r_ms=60 tsc=true sentinel_ok=true
+  GPIO [R80_S16_3207.3us]: act=3218.6us l23e=true l23r=true P1PE(off=0x84000201,on=0x84000200) P1RE(low=0x84000200,hi=0x84000201) back_ms=None retrained=true RP_LNK=0xd8810042
+  RESULT [R80_S16_3207.3us]: NO_RETURN within 500 ms.
+  TRY [R_RECOVER] off_ms=300 req=100000.0us min_l23r_ms=0 tsc=false sentinel_ok=false
+  GPIO [R_RECOVER]: act=100000.0us l23e=true l23r=true P1PE(off=0x84000201,on=0x84000200) P1RE(low=0x84000200,hi=0x84000201) back_ms=Some(76) retrained=false RP_LNK=0xf0840042
+  MSE_TEMP: enabled PCI CMD 0x0000 -> 0x0002 (will restore after read)
+  RESULT [R_RECOVER]: rawBAR0=0x00000000 BOOT0=0xb74000a1 GFW=0x0001 FUSECTRL=0xe0040000 FUSEADDR=0x23f(resensed=false) CRC=0x4555 DSOV=1 RDIS=1 OPT_GPC=0x0 G0_OPT=0x1 G0_STAT=0x31 G1_5_OR=0x0 SCPM_C=0x30000711 SCPM_M=0x00000000 POD_M=0x0402ab21 PGOOD=0x1111 GLITCH=false
+  MSE_RESTORE: cmd -> 0x0000 ok=true readback=0x0000
+  MSE_TEMP: enabled PCI CMD 0x0000 -> 0x0002 (will restore after read)
+  MSE_RESTORE: cmd -> 0x0000 ok=true readback=0x0000
+  TRY [R80_S17_3208.3us] off_ms=80 req=3208.3us min_l23r_ms=60 tsc=true sentinel_ok=true
+  GPIO [R80_S17_3208.3us]: act=3219.6us l23e=true l23r=true P1PE(off=0x84000201,on=0x84000200) P1RE(low=0x84000200,hi=0x84000201) back_ms=Some(33) retrained=false RP_LNK=0xf0810042
+  MSE_TEMP: enabled PCI CMD 0x0000 -> 0x0002 (will restore after read)
+  RESULT [R80_S17_3208.3us]: rawBAR0=0x00000000 BOOT0=0xb74000a1 GFW=0x0000 FUSECTRL=0xe0040000 FUSEADDR=0x23f(resensed=true) CRC=0x4557 DSOV=1 RDIS=1 OPT_GPC=0x0 G0_OPT=0x1 G0_STAT=0x31 G1_5_OR=0x0 SCPM_C=0x30000711 SCPM_M=0x00000001 POD_M=0x0400aa00 PGOOD=0x1111 GLITCH=true
+  !!! GLITCH / ANOMALY DETECTED ON [R80_S17_3208.3us] — DUMPING FULL GPC MATRIX !!!
+    G0: OPT=0x00000001 RECONF=0x00000000 CTRL=0x00000000 OVR=0x00000000 STAT=0x00000031
+    G1: OPT=0x00000000 RECONF=0x00000000 CTRL=0x00000000 OVR=0x00000000 STAT=0x00000030
+    G2: OPT=0x00000000 RECONF=0x00000000 CTRL=0x00000000 OVR=0x00000000 STAT=0x00000030
+    G3: OPT=0x00000000 RECONF=0x00000000 CTRL=0x00000000 OVR=0x00000000 STAT=0x00000030
+    G4: OPT=0x00000000 RECONF=0x00000000 CTRL=0x00000000 OVR=0x00000000 STAT=0x00000030
+    G5: OPT=0x00000000 RECONF=0x00000000 CTRL=0x00000000 OVR=0x00000000 STAT=0x00000030
+  MSE_RESTORE: cmd -> 0x0000 ok=true readback=0x0000
+  MSE_TEMP: enabled PCI CMD 0x0000 -> 0x0002 (will restore after read)
+  MSE_RESTORE: cmd -> 0x0000 ok=true readback=0x0000
+  MSE_TEMP: enabled PCI CMD 0x0000 -> 0x0002 (will restore after read)
+  MSE_RESTORE: cmd -> 0x0000 ok=true readback=0x0000
+  TRY [R80_S18_3207.8us] off_ms=80 req=3207.8us min_l23r_ms=60 tsc=true sentinel_ok=true
+  GPIO [R80_S18_3207.8us]: act=3219.1us l23e=true l23r=true P1PE(off=0x84000201,on=0x84000200) P1RE(low=0x84000200,hi=0x84000201) back_ms=None retrained=true RP_LNK=0xd8810042
+  RESULT [R80_S18_3207.8us]: NO_RETURN within 500 ms.
+  TRY [R_RECOVER] off_ms=300 req=100000.0us min_l23r_ms=0 tsc=false sentinel_ok=false
+  GPIO [R_RECOVER]: act=100000.0us l23e=true l23r=true P1PE(off=0x84000201,on=0x84000200) P1RE(low=0x84000200,hi=0x84000201) back_ms=Some(75) retrained=false RP_LNK=0xf0840042
+  MSE_TEMP: enabled PCI CMD 0x0000 -> 0x0002 (will restore after read)
+  RESULT [R_RECOVER]: rawBAR0=0x00000000 BOOT0=0xb74000a1 GFW=0x0001 FUSECTRL=0xe0040000 FUSEADDR=0x23f(resensed=false) CRC=0x4555 DSOV=1 RDIS=1 OPT_GPC=0x0 G0_OPT=0x1 G0_STAT=0x31 G1_5_OR=0x0 SCPM_C=0x30000711 SCPM_M=0x00000000 POD_M=0x0402ab21 PGOOD=0x1111 GLITCH=false
+  MSE_RESTORE: cmd -> 0x0000 ok=true readback=0x0000
+  REGIME off=80ms DONE: bracket=[3202.3..3210.9]us final_servo=3208.8us
+
+  === REGIME off_ms=30ms (search=400.0..3400.0 us) ===
+  MSE_TEMP: enabled PCI CMD 0x0000 -> 0x0002 (will restore after read)
+  MSE_RESTORE: cmd -> 0x0000 ok=true readback=0x0000
+  TRY [R30_S01_1900.0us] off_ms=30 req=1900.0us min_l23r_ms=60 tsc=true sentinel_ok=true
+  GPIO [R30_S01_1900.0us]: act=1911.4us l23e=true l23r=true P1PE(off=0x84000201,on=0x84000200) P1RE(low=0x84000200,hi=0x84000201) back_ms=None retrained=true RP_LNK=0xd8810042
+  RESULT [R30_S01_1900.0us]: NO_RETURN within 500 ms.
+  TRY [R_RECOVER] off_ms=300 req=100000.0us min_l23r_ms=0 tsc=false sentinel_ok=false
+  GPIO [R_RECOVER]: act=100000.0us l23e=true l23r=true P1PE(off=0x84000201,on=0x84000200) P1RE(low=0x84000200,hi=0x84000201) back_ms=Some(76) retrained=false RP_LNK=0xf0840042
+  MSE_TEMP: enabled PCI CMD 0x0000 -> 0x0002 (will restore after read)
+  RESULT [R_RECOVER]: rawBAR0=0x00000000 BOOT0=0xb74000a1 GFW=0x0001 FUSECTRL=0xe0040000 FUSEADDR=0x23f(resensed=false) CRC=0x4555 DSOV=1 RDIS=1 OPT_GPC=0x0 G0_OPT=0x1 G0_STAT=0x31 G1_5_OR=0x0 SCPM_C=0x30000711 SCPM_M=0x00000000 POD_M=0x0402ab21 PGOOD=0x1111 GLITCH=false
+  MSE_RESTORE: cmd -> 0x0000 ok=true readback=0x0000
+  MSE_TEMP: enabled PCI CMD 0x0000 -> 0x0002 (will restore after read)
+  MSE_RESTORE: cmd -> 0x0000 ok=true readback=0x0000
+  TRY [R30_S02_2650.0us] off_ms=30 req=2650.0us min_l23r_ms=60 tsc=true sentinel_ok=true
+  GPIO [R30_S02_2650.0us]: act=2661.4us l23e=true l23r=true P1PE(off=0x84000201,on=0x84000200) P1RE(low=0x84000200,hi=0x84000201) back_ms=None retrained=true RP_LNK=0xd8810042
+  RESULT [R30_S02_2650.0us]: NO_RETURN within 500 ms.
+  TRY [R_RECOVER] off_ms=300 req=100000.0us min_l23r_ms=0 tsc=false sentinel_ok=false
+  GPIO [R_RECOVER]: act=100000.0us l23e=true l23r=true P1PE(off=0x84000201,on=0x84000200) P1RE(low=0x84000200,hi=0x84000201) back_ms=Some(75) retrained=false RP_LNK=0xf0840042
+  MSE_TEMP: enabled PCI CMD 0x0000 -> 0x0002 (will restore after read)
+  RESULT [R_RECOVER]: rawBAR0=0x00000000 BOOT0=0xb74000a1 GFW=0x0001 FUSECTRL=0xe0040000 FUSEADDR=0x23f(resensed=false) CRC=0x4555 DSOV=1 RDIS=1 OPT_GPC=0x0 G0_OPT=0x1 G0_STAT=0x31 G1_5_OR=0x0 SCPM_C=0x30000711 SCPM_M=0x00000000 POD_M=0x0402ab21 PGOOD=0x1111 GLITCH=false
+  MSE_RESTORE: cmd -> 0x0000 ok=true readback=0x0000
+  MSE_TEMP: enabled PCI CMD 0x0000 -> 0x0002 (will restore after read)
+  MSE_RESTORE: cmd -> 0x0000 ok=true readback=0x0000
+  TRY [R30_S03_3025.0us] off_ms=30 req=3025.0us min_l23r_ms=60 tsc=true sentinel_ok=true
+  GPIO [R30_S03_3025.0us]: act=3036.3us l23e=true l23r=true P1PE(off=0x84000201,on=0x84000200) P1RE(low=0x84000200,hi=0x84000201) back_ms=None retrained=true RP_LNK=0xd8810042
+  RESULT [R30_S03_3025.0us]: NO_RETURN within 500 ms.
+  TRY [R_RECOVER] off_ms=300 req=100000.0us min_l23r_ms=0 tsc=false sentinel_ok=false
+  GPIO [R_RECOVER]: act=100000.0us l23e=true l23r=true P1PE(off=0x84000201,on=0x84000200) P1RE(low=0x84000200,hi=0x84000201) back_ms=Some(75) retrained=false RP_LNK=0xf0840042
+  MSE_TEMP: enabled PCI CMD 0x0000 -> 0x0002 (will restore after read)
+  RESULT [R_RECOVER]: rawBAR0=0x00000000 BOOT0=0xb74000a1 GFW=0x0001 FUSECTRL=0xe0040000 FUSEADDR=0x23f(resensed=false) CRC=0x4555 DSOV=1 RDIS=1 OPT_GPC=0x0 G0_OPT=0x1 G0_STAT=0x31 G1_5_OR=0x0 SCPM_C=0x30000711 SCPM_M=0x00000000 POD_M=0x0402ab21 PGOOD=0x1111 GLITCH=false
+  MSE_RESTORE: cmd -> 0x0000 ok=true readback=0x0000
+  MSE_TEMP: enabled PCI CMD 0x0000 -> 0x0002 (will restore after read)
+  MSE_RESTORE: cmd -> 0x0000 ok=true readback=0x0000
+  TRY [R30_S04_3212.5us] off_ms=30 req=3212.5us min_l23r_ms=60 tsc=true sentinel_ok=true
+  GPIO [R30_S04_3212.5us]: act=3224.0us l23e=true l23r=true P1PE(off=0x84000201,on=0x84000200) P1RE(low=0x84000200,hi=0x84000201) back_ms=None retrained=true RP_LNK=0xd8810042
+  RESULT [R30_S04_3212.5us]: NO_RETURN within 500 ms.
+  TRY [R_RECOVER] off_ms=300 req=100000.0us min_l23r_ms=0 tsc=false sentinel_ok=false
+  GPIO [R_RECOVER]: act=100000.0us l23e=true l23r=true P1PE(off=0x84000201,on=0x84000200) P1RE(low=0x84000200,hi=0x84000201) back_ms=Some(77) retrained=false RP_LNK=0xf0840042
+  MSE_TEMP: enabled PCI CMD 0x0000 -> 0x0002 (will restore after read)
+  RESULT [R_RECOVER]: rawBAR0=0x00000000 BOOT0=0xb74000a1 GFW=0x0001 FUSECTRL=0xe0040000 FUSEADDR=0x23f(resensed=false) CRC=0x4555 DSOV=1 RDIS=1 OPT_GPC=0x0 G0_OPT=0x1 G0_STAT=0x31 G1_5_OR=0x0 SCPM_C=0x30000711 SCPM_M=0x00000000 POD_M=0x0402ab21 PGOOD=0x1111 GLITCH=false
+  MSE_RESTORE: cmd -> 0x0000 ok=true readback=0x0000
+  MSE_TEMP: enabled PCI CMD 0x0000 -> 0x0002 (will restore after read)
+  MSE_RESTORE: cmd -> 0x0000 ok=true readback=0x0000
+  TRY [R30_S05_3306.2us] off_ms=30 req=3306.2us min_l23r_ms=60 tsc=true sentinel_ok=true
+  GPIO [R30_S05_3306.2us]: act=3317.5us l23e=true l23r=true P1PE(off=0x84000201,on=0x84000200) P1RE(low=0x84000200,hi=0x84000201) back_ms=Some(110) retrained=false RP_LNK=0xf0810042
+  MSE_TEMP: enabled PCI CMD 0x0000 -> 0x0002 (will restore after read)
+  RESULT [R30_S05_3306.2us]: rawBAR0=0x00000000 BOOT0=0xb74000a1 GFW=0x0001 FUSECTRL=0xe0040000 FUSEADDR=0x23f(resensed=true) CRC=0x4555 DSOV=1 RDIS=1 OPT_GPC=0x0 G0_OPT=0x1 G0_STAT=0x31 G1_5_OR=0x0 SCPM_C=0x30000711 SCPM_M=0x00000000 POD_M=0x0400aa00 PGOOD=0x1111 GLITCH=false
+  MSE_RESTORE: cmd -> 0x0000 ok=true readback=0x0000
+  MSE_TEMP: enabled PCI CMD 0x0000 -> 0x0002 (will restore after read)
+  MSE_RESTORE: cmd -> 0x0000 ok=true readback=0x0000
+  MSE_TEMP: enabled PCI CMD 0x0000 -> 0x0002 (will restore after read)
+  MSE_RESTORE: cmd -> 0x0000 ok=true readback=0x0000
+  TRY [R30_S06_3259.3us] off_ms=30 req=3259.3us min_l23r_ms=60 tsc=true sentinel_ok=true
+  GPIO [R30_S06_3259.3us]: act=3270.4us l23e=true l23r=true P1PE(off=0x84000201,on=0x84000200) P1RE(low=0x84000200,hi=0x84000201) back_ms=Some(110) retrained=false RP_LNK=0xf0810042
+  MSE_TEMP: enabled PCI CMD 0x0000 -> 0x0002 (will restore after read)
+  RESULT [R30_S06_3259.3us]: rawBAR0=0x00000000 BOOT0=0xb74000a1 GFW=0x0001 FUSECTRL=0xe0040000 FUSEADDR=0x23f(resensed=true) CRC=0x4555 DSOV=1 RDIS=1 OPT_GPC=0x0 G0_OPT=0x1 G0_STAT=0x31 G1_5_OR=0x0 SCPM_C=0x30000711 SCPM_M=0x00000001 POD_M=0x0400aa00 PGOOD=0x1111 GLITCH=true
+  !!! GLITCH / ANOMALY DETECTED ON [R30_S06_3259.3us] — DUMPING FULL GPC MATRIX !!!
+    G0: OPT=0x00000001 RECONF=0x00000000 CTRL=0x00000000 OVR=0x00000000 STAT=0x00000031
+    G1: OPT=0x00000000 RECONF=0x00000000 CTRL=0x00000000 OVR=0x00000000 STAT=0x00000030
+    G2: OPT=0x00000000 RECONF=0x00000000 CTRL=0x00000000 OVR=0x00000000 STAT=0x00000030
+    G3: OPT=0x00000000 RECONF=0x00000000 CTRL=0x00000000 OVR=0x00000000 STAT=0x00000030
+    G4: OPT=0x00000000 RECONF=0x00000000 CTRL=0x00000000 OVR=0x00000000 STAT=0x00000030
+    G5: OPT=0x00000000 RECONF=0x00000000 CTRL=0x00000000 OVR=0x00000000 STAT=0x00000030
+  MSE_RESTORE: cmd -> 0x0000 ok=true readback=0x0000
+  MSE_TEMP: enabled PCI CMD 0x0000 -> 0x0002 (will restore after read)
+  MSE_RESTORE: cmd -> 0x0000 ok=true readback=0x0000
+  MSE_TEMP: enabled PCI CMD 0x0000 -> 0x0002 (will restore after read)
+  MSE_RESTORE: cmd -> 0x0000 ok=true readback=0x0000
+  TRY [R30_S07_3235.9us] off_ms=30 req=3235.9us min_l23r_ms=60 tsc=true sentinel_ok=true
+  GPIO [R30_S07_3235.9us]: act=3247.3us l23e=true l23r=true P1PE(off=0x84000201,on=0x84000200) P1RE(low=0x84000200,hi=0x84000201) back_ms=Some(32) retrained=false RP_LNK=0xf0810042
+  MSE_TEMP: enabled PCI CMD 0x0000 -> 0x0002 (will restore after read)
+  RESULT [R30_S07_3235.9us]: rawBAR0=0x00000000 BOOT0=0xb74000a1 GFW=0x0000 FUSECTRL=0xe0040000 FUSEADDR=0x23f(resensed=true) CRC=0x4555 DSOV=1 RDIS=1 OPT_GPC=0x0 G0_OPT=0x1 G0_STAT=0x31 G1_5_OR=0x0 SCPM_C=0x30000711 SCPM_M=0x00000001 POD_M=0x0400aa00 PGOOD=0x1111 GLITCH=true
+  !!! GLITCH / ANOMALY DETECTED ON [R30_S07_3235.9us] — DUMPING FULL GPC MATRIX !!!
+    G0: OPT=0x00000001 RECONF=0x00000000 CTRL=0x00000000 OVR=0x00000000 STAT=0x00000031
+    G1: OPT=0x00000000 RECONF=0x00000000 CTRL=0x00000000 OVR=0x00000000 STAT=0x00000030
+    G2: OPT=0x00000000 RECONF=0x00000000 CTRL=0x00000000 OVR=0x00000000 STAT=0x00000030
+    G3: OPT=0x00000000 RECONF=0x00000000 CTRL=0x00000000 OVR=0x00000000 STAT=0x00000030
+    G4: OPT=0x00000000 RECONF=0x00000000 CTRL=0x00000000 OVR=0x00000000 STAT=0x00000030
+    G5: OPT=0x00000000 RECONF=0x00000000 CTRL=0x00000000 OVR=0x00000000 STAT=0x00000030
+  MSE_RESTORE: cmd -> 0x0000 ok=true readback=0x0000
+  MSE_TEMP: enabled PCI CMD 0x0000 -> 0x0002 (will restore after read)
+  MSE_RESTORE: cmd -> 0x0000 ok=true readback=0x0000
+  MSE_TEMP: enabled PCI CMD 0x0000 -> 0x0002 (will restore after read)
+  MSE_RESTORE: cmd -> 0x0000 ok=true readback=0x0000
+  TRY [R30_S08_3224.2us] off_ms=30 req=3224.2us min_l23r_ms=60 tsc=true sentinel_ok=true
+  GPIO [R30_S08_3224.2us]: act=3235.5us l23e=true l23r=true P1PE(off=0x84000201,on=0x84000200) P1RE(low=0x84000200,hi=0x84000201) back_ms=Some(33) retrained=false RP_LNK=0xf0810042
+  MSE_TEMP: enabled PCI CMD 0x0000 -> 0x0002 (will restore after read)
+  RESULT [R30_S08_3224.2us]: rawBAR0=0x00000000 BOOT0=0xb74000a1 GFW=0x0000 FUSECTRL=0xe0040000 FUSEADDR=0x23f(resensed=true) CRC=0x4557 DSOV=1 RDIS=1 OPT_GPC=0x0 G0_OPT=0x1 G0_STAT=0x31 G1_5_OR=0x0 SCPM_C=0x30000711 SCPM_M=0x00000001 POD_M=0x0400aa00 PGOOD=0x1111 GLITCH=true
+  !!! GLITCH / ANOMALY DETECTED ON [R30_S08_3224.2us] — DUMPING FULL GPC MATRIX !!!
+    G0: OPT=0x00000001 RECONF=0x00000000 CTRL=0x00000000 OVR=0x00000000 STAT=0x00000031
+    G1: OPT=0x00000000 RECONF=0x00000000 CTRL=0x00000000 OVR=0x00000000 STAT=0x00000030
+    G2: OPT=0x00000000 RECONF=0x00000000 CTRL=0x00000000 OVR=0x00000000 STAT=0x00000030
+    G3: OPT=0x00000000 RECONF=0x00000000 CTRL=0x00000000 OVR=0x00000000 STAT=0x00000030
+    G4: OPT=0x00000000 RECONF=0x00000000 CTRL=0x00000000 OVR=0x00000000 STAT=0x00000030
+    G5: OPT=0x00000000 RECONF=0x00000000 CTRL=0x00000000 OVR=0x00000000 STAT=0x00000030
+  MSE_RESTORE: cmd -> 0x0000 ok=true readback=0x0000
+  MSE_TEMP: enabled PCI CMD 0x0000 -> 0x0002 (will restore after read)
+  MSE_RESTORE: cmd -> 0x0000 ok=true readback=0x0000
+  MSE_TEMP: enabled PCI CMD 0x0000 -> 0x0002 (will restore after read)
+  SEC_SNAP [CRC4557_R30_S08_3224.2us]: EN_SW=0x0 DSOV=0x1 RDIS=0x1 PRIV_SEC_EN=0x1 DEVID_DIS=0x1 FEAT_DIS=0x0
+  EXT_PLMS [CRC4557_R30_S08_3224.2us]: FEAT=0xffffff8f PS18=0x0004cb8f I2C2=0x8014ffcf WPR=0x0004cb8f | PMU=0xbadf5620 GSP=0xbadf5620 SEC2=0xbadf5620
+  FUSE_PLMS [CRC4557_R30_S08_3224.2us]: d0=ffffffff d4=fffffffc d8=ffffff8f dc=ffffffff e0=ffffff8f e4=ffffff8f e8=fffffffc ec=fffffffc f0=fffffffc f4=ffffff8f f8=ffffffff fc=ffffffff
+    G0: OPT=0x00000001 CTRL=0x00000000 OVR=0x00000000 STAT=0x00000031 DEF=0x00000000 CP=0x00000000
+    G1: OPT=0x00000000 CTRL=0x00000000 OVR=0x00000000 STAT=0x00000030 DEF=0x00000024 CP=0x00000000
+    G2: OPT=0x00000000 CTRL=0x00000000 OVR=0x00000000 STAT=0x00000030 DEF=0x0000001f CP=0x00000000
+    G3: OPT=0x00000000 CTRL=0x00000000 OVR=0x00000000 STAT=0x00000030 DEF=0x00000017 CP=0x00000000
+  MSE_RESTORE: cmd -> 0x0000 ok=true readback=0x0000
+  [SERVO off=30ms] Locked [3212.5..3224.2]us -> 0.5us sniper at 3213.5us
+  MSE_TEMP: enabled PCI CMD 0x0000 -> 0x0002 (will restore after read)
+  MSE_RESTORE: cmd -> 0x0000 ok=true readback=0x0000
+  TRY [R30_S09_3213.5us] off_ms=30 req=3213.5us min_l23r_ms=60 tsc=true sentinel_ok=true
+  GPIO [R30_S09_3213.5us]: act=3224.7us l23e=true l23r=true P1PE(off=0x84000201,on=0x84000200) P1RE(low=0x84000200,hi=0x84000201) back_ms=None retrained=true RP_LNK=0xd8810042
+  RESULT [R30_S09_3213.5us]: NO_RETURN within 500 ms.
+  TRY [R_RECOVER] off_ms=300 req=100000.0us min_l23r_ms=0 tsc=false sentinel_ok=false
+  GPIO [R_RECOVER]: act=100000.0us l23e=true l23r=true P1PE(off=0x84000201,on=0x84000200) P1RE(low=0x84000200,hi=0x84000201) back_ms=Some(74) retrained=false RP_LNK=0xf0840042
+  MSE_TEMP: enabled PCI CMD 0x0000 -> 0x0002 (will restore after read)
+  RESULT [R_RECOVER]: rawBAR0=0x00000000 BOOT0=0xb74000a1 GFW=0x0001 FUSECTRL=0xe0040000 FUSEADDR=0x23f(resensed=false) CRC=0x4555 DSOV=1 RDIS=1 OPT_GPC=0x0 G0_OPT=0x1 G0_STAT=0x31 G1_5_OR=0x0 SCPM_C=0x30000711 SCPM_M=0x00000000 POD_M=0x0402ab21 PGOOD=0x1111 GLITCH=false
+  MSE_RESTORE: cmd -> 0x0000 ok=true readback=0x0000
+  MSE_TEMP: enabled PCI CMD 0x0000 -> 0x0002 (will restore after read)
+  MSE_RESTORE: cmd -> 0x0000 ok=true readback=0x0000
+  TRY [R30_S10_3214.5us] off_ms=30 req=3214.5us min_l23r_ms=60 tsc=true sentinel_ok=true
+  GPIO [R30_S10_3214.5us]: act=3225.9us l23e=true l23r=true P1PE(off=0x84000201,on=0x84000200) P1RE(low=0x84000200,hi=0x84000201) back_ms=None retrained=true RP_LNK=0xd8810042
+  RESULT [R30_S10_3214.5us]: NO_RETURN within 500 ms.
+  TRY [R_RECOVER] off_ms=300 req=100000.0us min_l23r_ms=0 tsc=false sentinel_ok=false
+  GPIO [R_RECOVER]: act=100000.0us l23e=true l23r=true P1PE(off=0x84000201,on=0x84000200) P1RE(low=0x84000200,hi=0x84000201) back_ms=Some(75) retrained=false RP_LNK=0xf0840042
+  MSE_TEMP: enabled PCI CMD 0x0000 -> 0x0002 (will restore after read)
+  RESULT [R_RECOVER]: rawBAR0=0x00000000 BOOT0=0xb74000a1 GFW=0x0001 FUSECTRL=0xe0040000 FUSEADDR=0x23f(resensed=false) CRC=0x4555 DSOV=1 RDIS=1 OPT_GPC=0x0 G0_OPT=0x1 G0_STAT=0x31 G1_5_OR=0x0 SCPM_C=0x30000711 SCPM_M=0x00000000 POD_M=0x0402ab21 PGOOD=0x1111 GLITCH=false
+  MSE_RESTORE: cmd -> 0x0000 ok=true readback=0x0000
+  MSE_TEMP: enabled PCI CMD 0x0000 -> 0x0002 (will restore after read)
+  MSE_RESTORE: cmd -> 0x0000 ok=true readback=0x0000
+  TRY [R30_S11_3215.5us] off_ms=30 req=3215.5us min_l23r_ms=60 tsc=true sentinel_ok=true
+  GPIO [R30_S11_3215.5us]: act=3226.6us l23e=true l23r=true P1PE(off=0x84000201,on=0x84000200) P1RE(low=0x84000200,hi=0x84000201) back_ms=Some(32) retrained=false RP_LNK=0xf0810042
+  MSE_TEMP: enabled PCI CMD 0x0000 -> 0x0002 (will restore after read)
+  RESULT [R30_S11_3215.5us]: rawBAR0=0x00000000 BOOT0=0xb74000a1 GFW=0x0000 FUSECTRL=0xe0040000 FUSEADDR=0x23f(resensed=true) CRC=0x4557 DSOV=1 RDIS=1 OPT_GPC=0x0 G0_OPT=0x1 G0_STAT=0x31 G1_5_OR=0x0 SCPM_C=0x30000711 SCPM_M=0x00000001 POD_M=0x0400aa00 PGOOD=0x1111 GLITCH=true
+  !!! GLITCH / ANOMALY DETECTED ON [R30_S11_3215.5us] — DUMPING FULL GPC MATRIX !!!
+    G0: OPT=0x00000001 RECONF=0x00000000 CTRL=0x00000000 OVR=0x00000000 STAT=0x00000031
+    G1: OPT=0x00000000 RECONF=0x00000000 CTRL=0x00000000 OVR=0x00000000 STAT=0x00000030
+    G2: OPT=0x00000000 RECONF=0x00000000 CTRL=0x00000000 OVR=0x00000000 STAT=0x00000030
+    G3: OPT=0x00000000 RECONF=0x00000000 CTRL=0x00000000 OVR=0x00000000 STAT=0x00000030
+    G4: OPT=0x00000000 RECONF=0x00000000 CTRL=0x00000000 OVR=0x00000000 STAT=0x00000030
+    G5: OPT=0x00000000 RECONF=0x00000000 CTRL=0x00000000 OVR=0x00000000 STAT=0x00000030
+  MSE_RESTORE: cmd -> 0x0000 ok=true readback=0x0000
+  MSE_TEMP: enabled PCI CMD 0x0000 -> 0x0002 (will restore after read)
+  MSE_RESTORE: cmd -> 0x0000 ok=true readback=0x0000
+  MSE_TEMP: enabled PCI CMD 0x0000 -> 0x0002 (will restore after read)
+  MSE_RESTORE: cmd -> 0x0000 ok=true readback=0x0000
+  TRY [R30_S12_3215.0us] off_ms=30 req=3215.0us min_l23r_ms=60 tsc=true sentinel_ok=true
+  GPIO [R30_S12_3215.0us]: act=3226.3us l23e=true l23r=true P1PE(off=0x84000201,on=0x84000200) P1RE(low=0x84000200,hi=0x84000201) back_ms=Some(32) retrained=false RP_LNK=0xf0810042
+  MSE_TEMP: enabled PCI CMD 0x0000 -> 0x0002 (will restore after read)
+  RESULT [R30_S12_3215.0us]: rawBAR0=0x00000000 BOOT0=0xb74000a1 GFW=0x0000 FUSECTRL=0xe0040000 FUSEADDR=0x23f(resensed=true) CRC=0x4557 DSOV=1 RDIS=1 OPT_GPC=0x0 G0_OPT=0x1 G0_STAT=0x31 G1_5_OR=0x0 SCPM_C=0x30000711 SCPM_M=0x00000001 POD_M=0x0400aa00 PGOOD=0x1111 GLITCH=true
+  !!! GLITCH / ANOMALY DETECTED ON [R30_S12_3215.0us] — DUMPING FULL GPC MATRIX !!!
+    G0: OPT=0x00000001 RECONF=0x00000000 CTRL=0x00000000 OVR=0x00000000 STAT=0x00000031
+    G1: OPT=0x00000000 RECONF=0x00000000 CTRL=0x00000000 OVR=0x00000000 STAT=0x00000030
+    G2: OPT=0x00000000 RECONF=0x00000000 CTRL=0x00000000 OVR=0x00000000 STAT=0x00000030
+    G3: OPT=0x00000000 RECONF=0x00000000 CTRL=0x00000000 OVR=0x00000000 STAT=0x00000030
+    G4: OPT=0x00000000 RECONF=0x00000000 CTRL=0x00000000 OVR=0x00000000 STAT=0x00000030
+    G5: OPT=0x00000000 RECONF=0x00000000 CTRL=0x00000000 OVR=0x00000000 STAT=0x00000030
+  MSE_RESTORE: cmd -> 0x0000 ok=true readback=0x0000
+  MSE_TEMP: enabled PCI CMD 0x0000 -> 0x0002 (will restore after read)
+  MSE_RESTORE: cmd -> 0x0000 ok=true readback=0x0000
+  MSE_TEMP: enabled PCI CMD 0x0000 -> 0x0002 (will restore after read)
+  MSE_RESTORE: cmd -> 0x0000 ok=true readback=0x0000
+  TRY [R30_S13_3214.5us] off_ms=30 req=3214.5us min_l23r_ms=60 tsc=true sentinel_ok=true
+  GPIO [R30_S13_3214.5us]: act=3225.6us l23e=true l23r=true P1PE(off=0x84000201,on=0x84000200) P1RE(low=0x84000200,hi=0x84000201) back_ms=Some(32) retrained=false RP_LNK=0xf0810042
+  MSE_TEMP: enabled PCI CMD 0x0000 -> 0x0002 (will restore after read)
+  RESULT [R30_S13_3214.5us]: rawBAR0=0x00000000 BOOT0=0xb74000a1 GFW=0x0000 FUSECTRL=0xe0040000 FUSEADDR=0x23f(resensed=true) CRC=0x4557 DSOV=1 RDIS=1 OPT_GPC=0x0 G0_OPT=0x1 G0_STAT=0x31 G1_5_OR=0x0 SCPM_C=0x30000711 SCPM_M=0x00000001 POD_M=0x0400aa00 PGOOD=0x1111 GLITCH=true
+  !!! GLITCH / ANOMALY DETECTED ON [R30_S13_3214.5us] — DUMPING FULL GPC MATRIX !!!
+    G0: OPT=0x00000001 RECONF=0x00000000 CTRL=0x00000000 OVR=0x00000000 STAT=0x00000031
+    G1: OPT=0x00000000 RECONF=0x00000000 CTRL=0x00000000 OVR=0x00000000 STAT=0x00000030
+    G2: OPT=0x00000000 RECONF=0x00000000 CTRL=0x00000000 OVR=0x00000000 STAT=0x00000030
+    G3: OPT=0x00000000 RECONF=0x00000000 CTRL=0x00000000 OVR=0x00000000 STAT=0x00000030
+    G4: OPT=0x00000000 RECONF=0x00000000 CTRL=0x00000000 OVR=0x00000000 STAT=0x00000030
+    G5: OPT=0x00000000 RECONF=0x00000000 CTRL=0x00000000 OVR=0x00000000 STAT=0x00000030
+  MSE_RESTORE: cmd -> 0x0000 ok=true readback=0x0000
+  MSE_TEMP: enabled PCI CMD 0x0000 -> 0x0002 (will restore after read)
+  MSE_RESTORE: cmd -> 0x0000 ok=true readback=0x0000
+  MSE_TEMP: enabled PCI CMD 0x0000 -> 0x0002 (will restore after read)
+  MSE_RESTORE: cmd -> 0x0000 ok=true readback=0x0000
+  TRY [R30_S14_3214.0us] off_ms=30 req=3214.0us min_l23r_ms=60 tsc=true sentinel_ok=true
+  GPIO [R30_S14_3214.0us]: act=3225.4us l23e=true l23r=true P1PE(off=0x84000201,on=0x84000200) P1RE(low=0x84000200,hi=0x84000201) back_ms=Some(32) retrained=false RP_LNK=0xf0810042
+  MSE_TEMP: enabled PCI CMD 0x0000 -> 0x0002 (will restore after read)
+  RESULT [R30_S14_3214.0us]: rawBAR0=0x00000000 BOOT0=0xb74000a1 GFW=0x0000 FUSECTRL=0xe0040000 FUSEADDR=0x23f(resensed=true) CRC=0x4557 DSOV=1 RDIS=1 OPT_GPC=0x0 G0_OPT=0x1 G0_STAT=0x31 G1_5_OR=0x0 SCPM_C=0x30000711 SCPM_M=0x00000001 POD_M=0x0400aa00 PGOOD=0x1111 GLITCH=true
+  !!! GLITCH / ANOMALY DETECTED ON [R30_S14_3214.0us] — DUMPING FULL GPC MATRIX !!!
+    G0: OPT=0x00000001 RECONF=0x00000000 CTRL=0x00000000 OVR=0x00000000 STAT=0x00000031
+    G1: OPT=0x00000000 RECONF=0x00000000 CTRL=0x00000000 OVR=0x00000000 STAT=0x00000030
+    G2: OPT=0x00000000 RECONF=0x00000000 CTRL=0x00000000 OVR=0x00000000 STAT=0x00000030
+    G3: OPT=0x00000000 RECONF=0x00000000 CTRL=0x00000000 OVR=0x00000000 STAT=0x00000030
+    G4: OPT=0x00000000 RECONF=0x00000000 CTRL=0x00000000 OVR=0x00000000 STAT=0x00000030
+    G5: OPT=0x00000000 RECONF=0x00000000 CTRL=0x00000000 OVR=0x00000000 STAT=0x00000030
+  MSE_RESTORE: cmd -> 0x0000 ok=true readback=0x0000
+  MSE_TEMP: enabled PCI CMD 0x0000 -> 0x0002 (will restore after read)
+  MSE_RESTORE: cmd -> 0x0000 ok=true readback=0x0000
+  MSE_TEMP: enabled PCI CMD 0x0000 -> 0x0002 (will restore after read)
+  MSE_RESTORE: cmd -> 0x0000 ok=true readback=0x0000
+  TRY [R30_S15_3213.5us] off_ms=30 req=3213.5us min_l23r_ms=60 tsc=true sentinel_ok=true
+  GPIO [R30_S15_3213.5us]: act=3225.0us l23e=true l23r=true P1PE(off=0x84000201,on=0x84000200) P1RE(low=0x84000200,hi=0x84000201) back_ms=Some(32) retrained=false RP_LNK=0xf0810042
+  MSE_TEMP: enabled PCI CMD 0x0000 -> 0x0002 (will restore after read)
+  RESULT [R30_S15_3213.5us]: rawBAR0=0x00000000 BOOT0=0xb74000a1 GFW=0x0000 FUSECTRL=0xe0040000 FUSEADDR=0x23f(resensed=true) CRC=0x4557 DSOV=1 RDIS=1 OPT_GPC=0x0 G0_OPT=0x1 G0_STAT=0x31 G1_5_OR=0x0 SCPM_C=0x30000711 SCPM_M=0x00000001 POD_M=0x0400aa00 PGOOD=0x1111 GLITCH=true
+  !!! GLITCH / ANOMALY DETECTED ON [R30_S15_3213.5us] — DUMPING FULL GPC MATRIX !!!
+    G0: OPT=0x00000001 RECONF=0x00000000 CTRL=0x00000000 OVR=0x00000000 STAT=0x00000031
+    G1: OPT=0x00000000 RECONF=0x00000000 CTRL=0x00000000 OVR=0x00000000 STAT=0x00000030
+    G2: OPT=0x00000000 RECONF=0x00000000 CTRL=0x00000000 OVR=0x00000000 STAT=0x00000030
+    G3: OPT=0x00000000 RECONF=0x00000000 CTRL=0x00000000 OVR=0x00000000 STAT=0x00000030
+    G4: OPT=0x00000000 RECONF=0x00000000 CTRL=0x00000000 OVR=0x00000000 STAT=0x00000030
+    G5: OPT=0x00000000 RECONF=0x00000000 CTRL=0x00000000 OVR=0x00000000 STAT=0x00000030
+  MSE_RESTORE: cmd -> 0x0000 ok=true readback=0x0000
+  MSE_TEMP: enabled PCI CMD 0x0000 -> 0x0002 (will restore after read)
+  MSE_RESTORE: cmd -> 0x0000 ok=true readback=0x0000
+  MSE_TEMP: enabled PCI CMD 0x0000 -> 0x0002 (will restore after read)
+  MSE_RESTORE: cmd -> 0x0000 ok=true readback=0x0000
+  TRY [R30_S16_3213.0us] off_ms=30 req=3213.0us min_l23r_ms=60 tsc=true sentinel_ok=true
+  GPIO [R30_S16_3213.0us]: act=3224.3us l23e=true l23r=true P1PE(off=0x84000201,on=0x84000200) P1RE(low=0x84000200,hi=0x84000201) back_ms=None retrained=true RP_LNK=0xd8810042
+  RESULT [R30_S16_3213.0us]: NO_RETURN within 500 ms.
+  TRY [R_RECOVER] off_ms=300 req=100000.0us min_l23r_ms=0 tsc=false sentinel_ok=false
+  GPIO [R_RECOVER]: act=100000.0us l23e=true l23r=true P1PE(off=0x84000201,on=0x84000200) P1RE(low=0x84000200,hi=0x84000201) back_ms=Some(74) retrained=false RP_LNK=0xf0840042
+  MSE_TEMP: enabled PCI CMD 0x0000 -> 0x0002 (will restore after read)
+  RESULT [R_RECOVER]: rawBAR0=0x00000000 BOOT0=0xb74000a1 GFW=0x0001 FUSECTRL=0xe0040000 FUSEADDR=0x23f(resensed=false) CRC=0x4555 DSOV=1 RDIS=1 OPT_GPC=0x0 G0_OPT=0x1 G0_STAT=0x31 G1_5_OR=0x0 SCPM_C=0x30000711 SCPM_M=0x00000000 POD_M=0x0402ab21 PGOOD=0x1111 GLITCH=false
+  MSE_RESTORE: cmd -> 0x0000 ok=true readback=0x0000
+  MSE_TEMP: enabled PCI CMD 0x0000 -> 0x0002 (will restore after read)
+  MSE_RESTORE: cmd -> 0x0000 ok=true readback=0x0000
+  TRY [R30_S17_3214.0us] off_ms=30 req=3214.0us min_l23r_ms=60 tsc=true sentinel_ok=true
+  GPIO [R30_S17_3214.0us]: act=3225.2us l23e=true l23r=true P1PE(off=0x84000201,on=0x84000200) P1RE(low=0x84000200,hi=0x84000201) back_ms=None retrained=true RP_LNK=0xd8810042
+  RESULT [R30_S17_3214.0us]: NO_RETURN within 500 ms.
+  TRY [R_RECOVER] off_ms=300 req=100000.0us min_l23r_ms=0 tsc=false sentinel_ok=false
+  GPIO [R_RECOVER]: act=100000.0us l23e=true l23r=true P1PE(off=0x84000201,on=0x84000200) P1RE(low=0x84000200,hi=0x84000201) back_ms=Some(76) retrained=false RP_LNK=0xf0840042
+  MSE_TEMP: enabled PCI CMD 0x0000 -> 0x0002 (will restore after read)
+  RESULT [R_RECOVER]: rawBAR0=0x00000000 BOOT0=0xb74000a1 GFW=0x0001 FUSECTRL=0xe0040000 FUSEADDR=0x23f(resensed=false) CRC=0x4555 DSOV=1 RDIS=1 OPT_GPC=0x0 G0_OPT=0x1 G0_STAT=0x31 G1_5_OR=0x0 SCPM_C=0x30000711 SCPM_M=0x00000000 POD_M=0x0402ab21 PGOOD=0x1111 GLITCH=false
+  MSE_RESTORE: cmd -> 0x0000 ok=true readback=0x0000
+  MSE_TEMP: enabled PCI CMD 0x0000 -> 0x0002 (will restore after read)
+  MSE_RESTORE: cmd -> 0x0000 ok=true readback=0x0000
+  TRY [R30_S18_3215.0us] off_ms=30 req=3215.0us min_l23r_ms=60 tsc=true sentinel_ok=true
+  GPIO [R30_S18_3215.0us]: act=3226.2us l23e=true l23r=true P1PE(off=0x84000201,on=0x84000200) P1RE(low=0x84000200,hi=0x84000201) back_ms=Some(32) retrained=false RP_LNK=0xf0810042
+  MSE_TEMP: enabled PCI CMD 0x0000 -> 0x0002 (will restore after read)
+  RESULT [R30_S18_3215.0us]: rawBAR0=0x00000000 BOOT0=0xb74000a1 GFW=0x0000 FUSECTRL=0xe0040000 FUSEADDR=0x23f(resensed=true) CRC=0x4557 DSOV=1 RDIS=1 OPT_GPC=0x0 G0_OPT=0x1 G0_STAT=0x31 G1_5_OR=0x0 SCPM_C=0x30000711 SCPM_M=0x00000001 POD_M=0x0400aa00 PGOOD=0x1111 GLITCH=true
+  !!! GLITCH / ANOMALY DETECTED ON [R30_S18_3215.0us] — DUMPING FULL GPC MATRIX !!!
+    G0: OPT=0x00000001 RECONF=0x00000000 CTRL=0x00000000 OVR=0x00000000 STAT=0x00000031
+    G1: OPT=0x00000000 RECONF=0x00000000 CTRL=0x00000000 OVR=0x00000000 STAT=0x00000030
+    G2: OPT=0x00000000 RECONF=0x00000000 CTRL=0x00000000 OVR=0x00000000 STAT=0x00000030
+    G3: OPT=0x00000000 RECONF=0x00000000 CTRL=0x00000000 OVR=0x00000000 STAT=0x00000030
+    G4: OPT=0x00000000 RECONF=0x00000000 CTRL=0x00000000 OVR=0x00000000 STAT=0x00000030
+    G5: OPT=0x00000000 RECONF=0x00000000 CTRL=0x00000000 OVR=0x00000000 STAT=0x00000030
+  MSE_RESTORE: cmd -> 0x0000 ok=true readback=0x0000
+  MSE_TEMP: enabled PCI CMD 0x0000 -> 0x0002 (will restore after read)
+  MSE_RESTORE: cmd -> 0x0000 ok=true readback=0x0000
+  REGIME off=30ms DONE: bracket=[3212.5..3224.2]us final_servo=3214.5us
+
+  === REGIME off_ms=600ms (search=2800.0..3400.0 us) ===
+  MSE_TEMP: enabled PCI CMD 0x0000 -> 0x0002 (will restore after read)
+  MSE_RESTORE: cmd -> 0x0000 ok=true readback=0x0000
+  TRY [R600_S01_3100.0us] off_ms=600 req=3100.0us min_l23r_ms=60 tsc=true sentinel_ok=true
+  GPIO [R600_S01_3100.0us]: act=3111.3us l23e=true l23r=true P1PE(off=0x84000201,on=0x84000200) P1RE(low=0x84000200,hi=0x84000201) back_ms=None retrained=true RP_LNK=0xd8810042
+  RESULT [R600_S01_3100.0us]: NO_RETURN within 500 ms.
+  TRY [R_RECOVER] off_ms=300 req=100000.0us min_l23r_ms=0 tsc=false sentinel_ok=false
+  GPIO [R_RECOVER]: act=100000.0us l23e=true l23r=true P1PE(off=0x84000201,on=0x84000200) P1RE(low=0x84000200,hi=0x84000201) back_ms=Some(75) retrained=false RP_LNK=0xf0840042
+  MSE_TEMP: enabled PCI CMD 0x0000 -> 0x0002 (will restore after read)
+  RESULT [R_RECOVER]: rawBAR0=0x00000000 BOOT0=0xb74000a1 GFW=0x0001 FUSECTRL=0xe0040000 FUSEADDR=0x23f(resensed=false) CRC=0x4555 DSOV=1 RDIS=1 OPT_GPC=0x0 G0_OPT=0x1 G0_STAT=0x31 G1_5_OR=0x0 SCPM_C=0x30000711 SCPM_M=0x00000000 POD_M=0x0402ab21 PGOOD=0x1111 GLITCH=false
+  MSE_RESTORE: cmd -> 0x0000 ok=true readback=0x0000
+  MSE_TEMP: enabled PCI CMD 0x0000 -> 0x0002 (will restore after read)
+  MSE_RESTORE: cmd -> 0x0000 ok=true readback=0x0000
+  TRY [R600_S02_3250.0us] off_ms=600 req=3250.0us min_l23r_ms=60 tsc=true sentinel_ok=true
+  GPIO [R600_S02_3250.0us]: act=3261.5us l23e=true l23r=true P1PE(off=0x84000201,on=0x84000200) P1RE(low=0x84000200,hi=0x84000201) back_ms=Some(110) retrained=false RP_LNK=0xf0810042
+  MSE_TEMP: enabled PCI CMD 0x0000 -> 0x0002 (will restore after read)
+  RESULT [R600_S02_3250.0us]: rawBAR0=0x00000000 BOOT0=0xb74000a1 GFW=0x0001 FUSECTRL=0xe0040000 FUSEADDR=0x23f(resensed=true) CRC=0x4555 DSOV=1 RDIS=1 OPT_GPC=0x0 G0_OPT=0x1 G0_STAT=0x31 G1_5_OR=0x0 SCPM_C=0x30000711 SCPM_M=0x00000001 POD_M=0x0400aa00 PGOOD=0x1111 GLITCH=true
+  !!! GLITCH / ANOMALY DETECTED ON [R600_S02_3250.0us] — DUMPING FULL GPC MATRIX !!!
+    G0: OPT=0x00000001 RECONF=0x00000000 CTRL=0x00000000 OVR=0x00000000 STAT=0x00000031
+    G1: OPT=0x00000000 RECONF=0x00000000 CTRL=0x00000000 OVR=0x00000000 STAT=0x00000030
+    G2: OPT=0x00000000 RECONF=0x00000000 CTRL=0x00000000 OVR=0x00000000 STAT=0x00000030
+    G3: OPT=0x00000000 RECONF=0x00000000 CTRL=0x00000000 OVR=0x00000000 STAT=0x00000030
+    G4: OPT=0x00000000 RECONF=0x00000000 CTRL=0x00000000 OVR=0x00000000 STAT=0x00000030
+    G5: OPT=0x00000000 RECONF=0x00000000 CTRL=0x00000000 OVR=0x00000000 STAT=0x00000030
+  MSE_RESTORE: cmd -> 0x0000 ok=true readback=0x0000
+  MSE_TEMP: enabled PCI CMD 0x0000 -> 0x0002 (will restore after read)
+  MSE_RESTORE: cmd -> 0x0000 ok=true readback=0x0000
+  MSE_TEMP: enabled PCI CMD 0x0000 -> 0x0002 (will restore after read)
+  MSE_RESTORE: cmd -> 0x0000 ok=true readback=0x0000
+  TRY [R600_S03_3175.0us] off_ms=600 req=3175.0us min_l23r_ms=60 tsc=true sentinel_ok=true
+  GPIO [R600_S03_3175.0us]: act=3186.3us l23e=true l23r=true P1PE(off=0x84000201,on=0x84000200) P1RE(low=0x84000200,hi=0x84000201) back_ms=Some(109) retrained=false RP_LNK=0xf0810042
+  MSE_TEMP: enabled PCI CMD 0x0000 -> 0x0002 (will restore after read)
+  RESULT [R600_S03_3175.0us]: rawBAR0=0x00000000 BOOT0=0xb74000a1 GFW=0x0001 FUSECTRL=0xe0040000 FUSEADDR=0x23f(resensed=true) CRC=0x4555 DSOV=1 RDIS=1 OPT_GPC=0x0 G0_OPT=0x1 G0_STAT=0x31 G1_5_OR=0x0 SCPM_C=0x30000711 SCPM_M=0x00000001 POD_M=0x0400aa00 PGOOD=0x1111 GLITCH=true
+  !!! GLITCH / ANOMALY DETECTED ON [R600_S03_3175.0us] — DUMPING FULL GPC MATRIX !!!
+    G0: OPT=0x00000001 RECONF=0x00000000 CTRL=0x00000000 OVR=0x00000000 STAT=0x00000031
+    G1: OPT=0x00000000 RECONF=0x00000000 CTRL=0x00000000 OVR=0x00000000 STAT=0x00000030
+    G2: OPT=0x00000000 RECONF=0x00000000 CTRL=0x00000000 OVR=0x00000000 STAT=0x00000030
+    G3: OPT=0x00000000 RECONF=0x00000000 CTRL=0x00000000 OVR=0x00000000 STAT=0x00000030
+    G4: OPT=0x00000000 RECONF=0x00000000 CTRL=0x00000000 OVR=0x00000000 STAT=0x00000030
+    G5: OPT=0x00000000 RECONF=0x00000000 CTRL=0x00000000 OVR=0x00000000 STAT=0x00000030
+  MSE_RESTORE: cmd -> 0x0000 ok=true readback=0x0000
+  MSE_TEMP: enabled PCI CMD 0x0000 -> 0x0002 (will restore after read)
+  MSE_RESTORE: cmd -> 0x0000 ok=true readback=0x0000
+  MSE_TEMP: enabled PCI CMD 0x0000 -> 0x0002 (will restore after read)
+  MSE_RESTORE: cmd -> 0x0000 ok=true readback=0x0000
+  TRY [R600_S04_3137.5us] off_ms=600 req=3137.5us min_l23r_ms=60 tsc=true sentinel_ok=true
+  GPIO [R600_S04_3137.5us]: act=3148.7us l23e=true l23r=true P1PE(off=0x84000201,on=0x84000200) P1RE(low=0x84000200,hi=0x84000201) back_ms=None retrained=true RP_LNK=0xd8810042
+  RESULT [R600_S04_3137.5us]: NO_RETURN within 500 ms.
+  TRY [R_RECOVER] off_ms=300 req=100000.0us min_l23r_ms=0 tsc=false sentinel_ok=false
+  GPIO [R_RECOVER]: act=100000.0us l23e=true l23r=true P1PE(off=0x84000201,on=0x84000200) P1RE(low=0x84000200,hi=0x84000201) back_ms=Some(75) retrained=false RP_LNK=0xf0840042
+  MSE_TEMP: enabled PCI CMD 0x0000 -> 0x0002 (will restore after read)
+  RESULT [R_RECOVER]: rawBAR0=0x00000000 BOOT0=0xb74000a1 GFW=0x0001 FUSECTRL=0xe0040000 FUSEADDR=0x23f(resensed=false) CRC=0x4555 DSOV=1 RDIS=1 OPT_GPC=0x0 G0_OPT=0x1 G0_STAT=0x31 G1_5_OR=0x0 SCPM_C=0x30000711 SCPM_M=0x00000000 POD_M=0x0402ab21 PGOOD=0x1111 GLITCH=false
+  MSE_RESTORE: cmd -> 0x0000 ok=true readback=0x0000
+  MSE_TEMP: enabled PCI CMD 0x0000 -> 0x0002 (will restore after read)
+  MSE_RESTORE: cmd -> 0x0000 ok=true readback=0x0000
+  TRY [R600_S05_3156.2us] off_ms=600 req=3156.2us min_l23r_ms=60 tsc=true sentinel_ok=true
+  GPIO [R600_S05_3156.2us]: act=3167.6us l23e=true l23r=true P1PE(off=0x84000201,on=0x84000200) P1RE(low=0x84000200,hi=0x84000201) back_ms=Some(110) retrained=false RP_LNK=0xf0810042
+  MSE_TEMP: enabled PCI CMD 0x0000 -> 0x0002 (will restore after read)
+  RESULT [R600_S05_3156.2us]: rawBAR0=0x00000000 BOOT0=0xb74000a1 GFW=0x0001 FUSECTRL=0xe0040000 FUSEADDR=0x23f(resensed=true) CRC=0x4555 DSOV=1 RDIS=1 OPT_GPC=0x0 G0_OPT=0x1 G0_STAT=0x31 G1_5_OR=0x0 SCPM_C=0x30000711 SCPM_M=0x00000001 POD_M=0x0400aa00 PGOOD=0x1111 GLITCH=true
+  !!! GLITCH / ANOMALY DETECTED ON [R600_S05_3156.2us] — DUMPING FULL GPC MATRIX !!!
+    G0: OPT=0x00000001 RECONF=0x00000000 CTRL=0x00000000 OVR=0x00000000 STAT=0x00000031
+    G1: OPT=0x00000000 RECONF=0x00000000 CTRL=0x00000000 OVR=0x00000000 STAT=0x00000030
+    G2: OPT=0x00000000 RECONF=0x00000000 CTRL=0x00000000 OVR=0x00000000 STAT=0x00000030
+    G3: OPT=0x00000000 RECONF=0x00000000 CTRL=0x00000000 OVR=0x00000000 STAT=0x00000030
+    G4: OPT=0x00000000 RECONF=0x00000000 CTRL=0x00000000 OVR=0x00000000 STAT=0x00000030
+    G5: OPT=0x00000000 RECONF=0x00000000 CTRL=0x00000000 OVR=0x00000000 STAT=0x00000030
+  MSE_RESTORE: cmd -> 0x0000 ok=true readback=0x0000
+  MSE_TEMP: enabled PCI CMD 0x0000 -> 0x0002 (will restore after read)
+  MSE_RESTORE: cmd -> 0x0000 ok=true readback=0x0000
+  MSE_TEMP: enabled PCI CMD 0x0000 -> 0x0002 (will restore after read)
+  MSE_RESTORE: cmd -> 0x0000 ok=true readback=0x0000
+  TRY [R600_S06_3146.8us] off_ms=600 req=3146.8us min_l23r_ms=60 tsc=true sentinel_ok=true
+  GPIO [R600_S06_3146.8us]: act=3158.0us l23e=true l23r=true P1PE(off=0x84000201,on=0x84000200) P1RE(low=0x84000200,hi=0x84000201) back_ms=Some(32) retrained=false RP_LNK=0xf0810042
+  MSE_TEMP: enabled PCI CMD 0x0000 -> 0x0002 (will restore after read)
+  RESULT [R600_S06_3146.8us]: rawBAR0=0x00000000 BOOT0=0xb74000a1 GFW=0x0000 FUSECTRL=0xe0040000 FUSEADDR=0x23f(resensed=true) CRC=0x4555 DSOV=0 RDIS=0 OPT_GPC=0x0 G0_OPT=0x1 G0_STAT=0x31 G1_5_OR=0x0 SCPM_C=0x30000711 SCPM_M=0x00000001 POD_M=0x0400aa00 PGOOD=0x1111 GLITCH=true
+  !!! GLITCH / ANOMALY DETECTED ON [R600_S06_3146.8us] — DUMPING FULL GPC MATRIX !!!
+    G0: OPT=0x00000001 RECONF=0x00000000 CTRL=0x00000000 OVR=0x00000000 STAT=0x00000031
+    G1: OPT=0x00000000 RECONF=0x00000000 CTRL=0x00000000 OVR=0x00000000 STAT=0x00000030
+    G2: OPT=0x00000000 RECONF=0x00000000 CTRL=0x00000000 OVR=0x00000000 STAT=0x00000030
+    G3: OPT=0x00000000 RECONF=0x00000000 CTRL=0x00000000 OVR=0x00000000 STAT=0x00000030
+    G4: OPT=0x00000000 RECONF=0x00000000 CTRL=0x00000000 OVR=0x00000000 STAT=0x00000030
+    G5: OPT=0x00000000 RECONF=0x00000000 CTRL=0x00000000 OVR=0x00000000 STAT=0x00000030
+  MSE_RESTORE: cmd -> 0x0000 ok=true readback=0x0000
+  MSE_TEMP: enabled PCI CMD 0x0000 -> 0x0002 (will restore after read)
+  MSE_RESTORE: cmd -> 0x0000 ok=true readback=0x0000
+  *** RDTSC JACKPOT [R600_S06_3146.8us]: DSOV=0 RDIS=0 G0_OPT=0x1 CRC=0x4555 PLM_DC=0xffffffff ***
+  MSE_TEMP: enabled PCI CMD 0x0000 -> 0x0002 (will restore after read)
+  SEC_SNAP [BEFORE_R600_S06_3146.8us]: EN_SW=0x0 DSOV=0x0 RDIS=0x0 PRIV_SEC_EN=0x0 DEVID_DIS=0x1 FEAT_DIS=0x0
+  EXT_PLMS [BEFORE_R600_S06_3146.8us]: FEAT=0xffffff8f PS18=0x0004cb8f I2C2=0x8014ffcf WPR=0x0004cb8f | PMU=0xbadf5620 GSP=0xbadf5620 SEC2=0xbadf5620
+  FUSE_PLMS [BEFORE_R600_S06_3146.8us]: d0=ffffffff d4=fffffffc d8=ffffff8f dc=ffffffff e0=ffffff8f e4=ffffff8f e8=fffffffc ec=fffffffc f0=fffffefc f4=ffffff8f f8=ffffffff fc=ffffffff
+    G0: OPT=0x00000001 CTRL=0x00000000 OVR=0x00000000 STAT=0x00000031 DEF=0x00000000 CP=0x00000000
+  MSE_RESTORE: cmd -> 0x0000 ok=true readback=0x0000
+  MSE_TEMP: enabled PCI CMD 0x0000 -> 0x0002 (will restore after read)
+  [R600_S06_3146.8us] U1 EN_SW_OVERRIDE (0x820040): 0x0 -> 0x1
+  [R600_S06_3146.8us] U2 PLMS: D0=0xffffffff D8=0xffffff8f->0xffffffff DC=0xffffffff->0xffffffff E0=0xffffff8f
+  [R600_S06_3146.8us] U3 VOLATILE_SHADOW_WRITE: OPT 0x1->0x0 | DEF 0x0->0x0 | CP 0x0->0x0 | STAT 0x31->0x30
+  [R600_S06_3146.8us] U4 CTRL_POS_CTRL (0x820838): 0x0->0x2(STAT=0x32)->0x0(STAT=0x30)
+  *** JACKPOT [R600_S06_3146.8us]: LIVE 48/48 SM (6144 CUDA) UNLOCKED IN VOLATILE SHADOWS (G0_OPT=0x0 G0_STAT=0x30) ***
+  MSE_RESTORE: cmd -> 0x0000 ok=true readback=0x0000
+  MSE_TEMP: enabled PCI CMD 0x0000 -> 0x0002 (will restore after read)
+  SEC_SNAP [AFTER_R600_S06_3146.8us]: EN_SW=0x1 DSOV=0x0 RDIS=0x0 PRIV_SEC_EN=0x0 DEVID_DIS=0x1 FEAT_DIS=0x0
+  EXT_PLMS [AFTER_R600_S06_3146.8us]: FEAT=0xffffff8f PS18=0x0004cb8f I2C2=0x8014ffcf WPR=0x0004cb8f | PMU=0xbadf5620 GSP=0xbadf5620 SEC2=0xbadf5620
+  FUSE_PLMS [AFTER_R600_S06_3146.8us]: d0=ffffffff d4=fffffffc d8=ffffffff dc=ffffffff e0=ffffff8f e4=ffffff8f e8=fffffffc ec=fffffffc f0=fffffefc f4=ffffff8f f8=ffffffff fc=ffffffff
+    G0: OPT=0x00000000 CTRL=0x00000000 OVR=0x00000000 STAT=0x00000030 DEF=0x00000000 CP=0x00000000
+  MSE_RESTORE: cmd -> 0x0000 ok=true readback=0x0000
+  MSE_TEMP: enabled PCI CMD 0x0000 -> 0x0002 (will restore after read)
+  MSE_RESTORE: cmd -> 0x0000 ok=true readback=0x0000
+  [R600_S06_3146.8us] U5_POST_FLR: BOOT0=0xb74000a1 GFW=0x0000 DSOV=0 EN_SW=1 G0_OPT=0x0 G0_STAT=0x30 PLM_DC=0xffffffff PMU=0xbadf5620 GSP=0xbadf5620 SEC2=0xbadf5620
