@@ -1,0 +1,15 @@
+[package]
+name = "ga104m-preos-diag"
+version = "0.1.0"
+edition = "2021"
+description = "Read-only pre-OS UEFI register & guarded CMD_READ fuse-row diagnostic helper for NVIDIA GA104M (AORUS 17 XE4)"
+
+[dependencies]
+uefi = { version = "0.41.0", features = ["alloc", "global_allocator", "panic_handler"] }
+
+[profile.release]
+opt-level = "s"
+lto = true
+codegen-units = 1
+panic = "abort"
+strip = "symbols"
