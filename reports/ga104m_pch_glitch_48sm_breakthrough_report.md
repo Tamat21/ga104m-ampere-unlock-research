@@ -1,4 +1,4 @@
-# GA104M (`RTX 3070 Ti Laptop`, `10de:24a0`) — Pure-Software PCH GPIO Power-Glitch, Live Volatile `46 -> 48 SM` Unlock, SEC2 BROM Truth Table, Direct GSP FWSEC & Remaining Blockers (`v0.6.0` -> `v2.2.0`)
+# GA104M (`RTX 3070 Ti Laptop`, `10de:24a0`) — Pure-Software PCH GPIO Power-Glitch, Live Volatile `46 -> 48 SM` Unlock, SEC2 BROM Truth Table, Direct GSP FWSEC PL3 `HSMODE` & REA `FWSEC-SB (0x19)` Discovery (`v0.6.0` -> `v2.3.0`)
 
 **Author:** `@Tamat21`  
 **Target Hardware:** GIGABYTE AORUS 17 XE4 (`GA-RX7PXE4`, Intel Core i7-12700H, BIOS `FB0E 03/20/2026`), NVIDIA GeForce RTX 3070 Ti Laptop GPU (`GA104 Rev A1`, `PMC_BOOT_0 = 0xb74000a1`, `10de:24a0`, `SUBSYS 1458:79ad`, `BDF 01:00.0` behind `00:01.0 8086:460d`, `VBIOS 94.04.7F.00.45`, stock `46/48 SM / 5,888 CUDA` with only `GPC0.TPC0 [OFF]`, `DEF=0`, `CP=0`, `RECONF=0`).  
@@ -15,7 +15,7 @@
 | **3. Signed NVIDIA Stage-0 `NVGI_0` Execution on `SEC2` RISC-V** | **PROVED (2x2 BROM truth table):** `DBGMODE (0x67ff)` + `NVGI_0 @ SPI 0x0000` -> **`BR_RETCODE = 0x0003ff37` (`RESULT=3 PASS, PHASE=0x0D CONFIGURE_FMC_ENV, SYNDROME=0x3FF OK`)** while keeping `48/48 SM` intact! | [`v1.4.0`](../dumps/ga104m_24a0_preos_dump_v1.4.0_sec2_brom_truth_table.txt), [`v1.5.0`](../dumps/ga104m_24a0_preos_dump_v1.5.0_nvgi0_telem_0x11140b.txt) |
 | **4. Exact Stage-0 `NVGI_0` Halt Code Identified** | **PROVED:** `NVGI_0` updates `AON[0x8388] 0x00044b8f -> 0x00040b8f`, then halts with **`PBUS_SW_SCRATCH[25] (0x1464) = 0x0011140b`** (vs `COLD_BIOS = 0x00140000`, stopping 3 steps before `0x14` with error `0x140b`) before initializing `GSP` or `E218`. | [`v1.5.0`](../dumps/ga104m_24a0_preos_dump_v1.5.0_nvgi0_telem_0x11140b.txt) |
 | **5. `SCPM_CTRL` / `POD_CTRL` Override Hypothesis Closed** | **RULED OUT:** Opening `0x823B1C` (`NV_FUSE_SECURITY_MONITOR_PRIV_LEVEL_MASK`) `0xffffff8f -> 0xffffffff` worked, yet `SCPM_CTRL (0x825894)` & `POD_CTRL (0x82589C)` stayed hardware-latched (`0x30000711`, `0x0`) and `SEC_MON (0x825800)` stayed `0x6` (`SCPM_MON = 1`, `POD_MON = 0x0400aa00`). | [`v2.0.1`](../dumps/ga104m_24a0_preos_dump_v2.0.1_scpm_plm_and_gsp.txt) |
-| **6. Direct `GSP` Falcon `FWSEC` Bypass (`SPI 0x26E00` / `0x35BAC`)** | **PIO LOAD VERIFIED (`v2.1.0`), `STARTCPU` STALL FIXED IN `v2.2.0`:** `RFRD @ SPI 0x5000` points directly to `FWSEC-DEBUG (0x26E00)` & `FWSEC-PROD (0x35BAC)`. PIO SECURE IMEM (`0xdead5ec1`) + DMEM (`0x00100001`) succeeded (`pio_ok=true`), but `v2.1.0` forgot `FALCON_DMACTL (0x11010C) = 0` (`REQUIRE_CTX=0`), leaving `CPUCTL` frozen at `0x00000012` (`HALTED=1 \| STARTCPU=1`). **Fixed in `v2.2.0` (awaiting silicon test).** | [`v2.1.0`](../dumps/ga104m_24a0_preos_dump_v2.1.0_gsp_pio_and_safe_stock.txt) |
+| **6. Direct `GSP` Falcon `FWSEC` Bypass (`SPI 0x26E00` / `0x35BAC`)** | **PROVED LIVE PL3 `HSMODE` (`v2.2.0`) + EXACT `FWSEC-SB` PROTOCOL FOUND VIA REA (`v2.3.0`):** `DMACTL=0` unblocked `GSP` across 12/12 runs (`SCTL=0x3002 HSMODE`, `DBG=0xda550000`, `G0_STAT=0x30`), with `FWSEC-DEBUG` writing `SCR[05]=0x8000` & `SCR[21]=0x00ba`. REA disassembly of `nvlddmkm.sys` (`0x140a54cf0`, `0x140a55432`, `0x140a57310`) revealed the missing `DMAP.init_cmd = 0x19 (SB)` + 24-byte `FWSECLIC_READ_VBIOS_DESC {1, 24, 0, 0, 0, 2}` at `DMEM 0x7c0`. **Implemented in `v2.3.0` (awaiting silicon test).** | [`v2.2.0`](../dumps/ga104m_24a0_preos_dump_v2.2.0_gsp_fwsec_hsmode_pass.txt) |
 | **7. Zero-Code-43 Windows Auto-Recovery (`ANTI_CODE43_RECOVERY`)** | **PROVED ON HARDWARE:** If unlock stages do not reach `GFW_BOOT = 0x03ff`, `v2.1.0+` performs a clean `300 ms` power-cycle + `100 ms` PERST# settle + full PCI BAR/ReBAR restore -> **`SAFE_STOCK=true BOOT0=0xb74000a1 GFW=0x03ff FB=0x00002000 (8192 MiB)`**, `Gen4 x8`, `ReBAR 8 GiB`, **ZERO Code 43 in Windows 11**. | [`v2.1.0`](../dumps/ga104m_24a0_preos_dump_v2.1.0_gsp_pio_and_safe_stock.txt) |
 
 ---
@@ -149,3 +149,36 @@ Applying the `FALCON_DMACTL (0x11010C) = 0` (`REQUIRE_CTX = 0`) + `FBIF_CTL (0x1
    - Missing `DSOV = 1` (both `S3`/`S4` still had `DSOV = 0` — `FWSEC-PROD` may bail immediately if `DSOV == 0` or `SEC_MON == 6`!),
    - Missing `FWSECLIC_READ_VBIOS_DESC` (`ver=1, size=24, flags=2`) in `cmd_in_buffer @ DMEM 0x7c0` (explaining `0x26` on `cmd=0x0e/0x12`),
    - Or missing pre-GSP handoff scratch registers normally set by Stage-0 `NVGI` (`PBUS_SW_SCRATCH[25] = 0x00140000`, `AON[0x8388] = 0x00040b8f`, `GFW_BOOT` progress bits) / `SEC_MON = 0x6` check!
+
+---
+
+## 7. REA Binary Analysis (`nvlddmkm.sys`, `gsp_ga10x.bin`, `GA104_(2).rom`) & `v2.3.0` Exact `FWSEC-SB` Protocol
+
+Following `v2.2.0`, we analyzed the local Windows driver **`nvlddmkm.sys`**, **`gsp_ga10x.bin`**, and the exact **`GA104_(2).rom`** VBIOS binary via REA + x86-64 disassembly (`objdump`) and uncovered the **exact missing `FWSEC-SB` launch contract**:
+
+1. **Exact `FWSEC-SB` command (`nvlddmkm.sys @ 0x140a54cf0`, `kgspExecuteFwsecSb`):**
+   - `nvlddmkm.sys` boots `GFW_BOOT` via **`DMAP.init_cmd = 0x19` (`FWSEC-SB`)** — NOT `0x00`, `0x0e`, or `0x12`.
+2. **Exact 24-byte `FWSECLIC_READ_VBIOS_DESC` at `DMEM 0x7c0` (`0x140a55432..0x140a5545b` & `0x140a57310`):**
+   - `0x140a57310` locates `IF[0]` (`id == 4`, `DMAP @ 0x560`), writes `init_cmd` (`0x19`) at `[DMAP + 0x2c]` (`0x58c`), checks `[DMAP + 0x0c]` (`cmd_in_sz = 0x40 >= 0x18`), and copies the 24-byte descriptor into `dmem + [DMAP + 0x08]` (`0x7c0`):
+     ```text
+     FWSECLIC_READ_VBIOS_DESC @ DMEM 0x7c0:
+       +0x00 version        = 1
+       +0x04 size           = 24 (0x18)
+       +0x08 gfwImageOffset = 0 (u64)
+       +0x10 gfwImageSize   = 0 (u32)
+       +0x14 flags          = 2 (NV_PROM @ BAR0 + 0x300000)
+     ```
+   - Byte inspection of `GA104_(2).rom` confirmed `DMEM 0x7c0..0x7df` is **all zeros** in both `FWSEC-DEBUG (0x26E00)` and `FWSEC-PROD (0x35BAC)` (while `IF[1]` `id == 5 @ 0x7ac` is already pre-populated with `{0x00100001, 0x9}` for GSP).
+   - Entropy scan of `GA104_(2).rom` confirmed plaintext Falcon modules `app01_pmu` (`0x1e654`, DevInit), `app07_tgt6` (`0x44958`, FBFLCN), and `app08_pmu` (`0x5ec34`, PreOS) fetched via `NV_PROM` (`flags = 2`).
+3. **Exact `FWSEC-SB` Post-Execution Verifier & Code 43 Trigger (`0x140a54b0e..0x140a54ba2`, `0x140285770..0x1402857ed`):**
+   - Immediately after `cmd = 0x19`, `nvlddmkm.sys` checks:
+     1. `GFW_PLM (0x118128)` bit 0 == `1`,
+     2. **`GFW_BOOT (0x118234) & 0xFF == 0xFF` (`0x03FF`)**,
+     3. **`PBUS_SW_SCRATCH[21] (0x1454) & 0xFFFF == 0x0000`**!
+   - If `(GFW_BOOT & 0xFF) != 0xFF`, `kgspWaitForGfwBootOk` (`0x140285770`) returns `0x55` (`NV_ERR_SECURE_BOOT_FAILED` -> Windows Code 43).
+   - `nvlddmkm.sys @ 0x140286226` (`test al, 0x2`) and `gsp_ga10x.bin @ 0x0e7b9d0` also map bit 1 of our observed `SEC_MON (0x825800) = 0x6` directly to `SEC_FAULT: _FUSE_SCPM`.
+4. **`v2.3.0` Implementation (`tools/ga104m-preos-diag/src/main.rs`, built with 0 warnings, awaiting silicon run):**
+   - Patches `DMAP.init_cmd = 0x19` + exact 24-byte `FWSECLIC_READ_VBIOS_DESC {1, 24, 0, 0, 0, 2}` into `DMEM 0x7c0`.
+   - Clears `SCR[05/14/21/35]` before every `STARTCPU` so every sub-run yields unambiguous error telemetry.
+   - Locks `DSOV (0x820084) = 1` strictly **before** `RDIS`, `FUSE_PLM (0xFFFFFF8F)`, and `PRIV_SEC_EN = 1` on dedicated fresh glitch shots (`S2`, `S3`), preventing PLM lock from silently dropping `DSOV = 1`.
+   - 5-stage matrix (`S1`: `FWSEC-DEBUG PRIV=0 DSOV=0/1`; `S2`: `FWSEC-DEBUG PRIV=1 DSOV=1`; `S3`: `FWSEC-PROD 100% stock prod fuses + 48 SM PRIV=1 DSOV=1`; `S4`: `FWSEC-PROD PRIV=1 DSOV=0`; `S5`: `FWSEC-PROD PRIV=0 + Stage-0 handoff seed AON[0x8388]/SCR[25] DSOV=0/1`) + Zero-Code-43 `SAFE_STOCK` auto-recovery.

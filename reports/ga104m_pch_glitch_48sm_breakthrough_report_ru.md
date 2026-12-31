@@ -1,4 +1,4 @@
-# GA104M (`RTX 3070 Ti Laptop`, `10de:24a0`) — Программный PCH GPIO глитч без пайки, живой волатильный анлок `46 -> 48 SM`, таблица SEC2 BROM, прямой запуск GSP FWSEC и текущие блокеры (`v0.6.0` -> `v2.2.0`)
+# GA104M (`RTX 3070 Ti Laptop`, `10de:24a0`) — Программный PCH GPIO глитч без пайки, живой волатильный анлок `46 -> 48 SM`, таблица SEC2 BROM, PL3 `HSMODE` на GSP и REA-разбор `FWSEC-SB (0x19)` (`v0.6.0` -> `v2.3.0`)
 
 **Автор:** `@Tamat21`  
 **Железо:** GIGABYTE AORUS 17 XE4 (`GA-RX7PXE4`, Intel Core i7-12700H, BIOS `FB0E 03/20/2026`), NVIDIA GeForce RTX 3070 Ti Laptop GPU (`GA104 Rev A1`, `PMC_BOOT_0 = 0xb74000a1`, `10de:24a0`, `SUBSYS 1458:79ad`, `BDF 01:00.0` за `00:01.0 8086:460d`, `VBIOS 94.04.7F.00.45`, сток `46/48 SM / 5888 CUDA`, отключён только `GPC0.TPC0 [OFF]`, `DEF=0`, `CP=0`, `RECONF=0`).  
@@ -53,3 +53,16 @@
 - **Авто-страховка `ANTI_CODE43_RECOVERY` снова отработала идеально:** `SAFE_STOCK=true GFW=0x03ff FB=0x00002000 (8192 MiB)`, `Gen4 x8`, `ReBAR 8 GiB`, **0 Код 43**.
 
 **Следующий фокус (`v2.3.0`):** расшифровать код **`0x000000ba`** (`SCRATCH[21]`) + проверить подачу `FWSECLIC_READ_VBIOS_DESC` в `DMEM 0x7c0`, восстановление `DSOV=1` перед стартом `FWSEC-PROD`, и предзаполнение `Stage-0` handoff-регистров (`AON[0x8388]`, `SCRATCH[25]`).
+
+---
+
+## Прорыв №7 (REA-анализ `nvlddmkm.sys` + `GA104_(2).rom` → сборка `v2.3.0`)
+
+Дизассемблирование `nvlddmkm.sys`, `gsp_ga10x.bin` и побайтовая проверка `GA104_(2).rom` через REA выявили **точный протокол запуска `FWSEC-SB`**, которого не хватало в `v2.2.0`:
+1. **`nvlddmkm.sys @ 0x140a54cf0` (`kgspExecuteFwsecSb`):** драйвер запускает `FWSEC` с **`DMAP.init_cmd = 0x19` (`SB`)**, а не `0x00 / 0x0e / 0x12`.
+2. **`nvlddmkm.sys @ 0x140a55432..0x140a5545b` & `0x140a57310`:** патчер `DMAP` (`0x560`) пишет `init_cmd = 0x19` по смещению `+0x2c` (`0x58c`) и копирует 24-байтную структуру **`FWSECLIC_READ_VBIOS_DESC { version=1, size=24, gfwImageOffset=0, gfwImageSize=0, flags=2 (NV_PROM BAR0+0x300000) }`** в `DMEM 0x7c0` (в ROM по адресу `0x7c0` лежат нули!).
+3. **`nvlddmkm.sys @ 0x140a54b0e..0x140a54ba2` & `0x140285770`:** после `cmd = 0x19` проверяются `GFW_PLM (0x118128)` bit 0 == `1`, `GFW_BOOT (0x118234) & 0xFF == 0xFF` (`0x03FF`) и `PBUS_SW_SCRATCH[21] (0x1454) & 0xFFFF == 0x0000` (иначе `0x55 NV_ERR_SECURE_BOOT_FAILED` → Windows Code 43). Бит 1 `SEC_MON (0x825800) = 0x6` подтверждён как `SEC_FAULT: _FUSE_SCPM` (`0x140286226`).
+4. **Реализация в `v2.3.0` (`tools/ga104m-preos-diag/src/main.rs`, собрано с `0` предупреждений, ждёт прогона на железе):**
+   - `init_cmd = 0x19` + побайтно точный `FWSECLIC_READ_VBIOS_DESC {1, 24, 0, 0, 0, 2}` в `DMEM 0x7c0`.
+   - Закрытие `DSOV (0x820084) = 1` строго **до** `RDIS`, `FUSE_PLM` и `PRIV_SEC_EN = 1` на выделенных свежих глитч-шотах (`S2`, `S3`), плюс сброс `SCR[05/14/21/35]` перед каждым `STARTCPU`.
+   - 5-стадийная матрица (`FWSEC-DEBUG PRIV=0/1 DSOV=0/1` + `FWSEC-PROD 100% стоковые PROD-фьюзы + 48 SM DSOV=1/0` + Stage-0 seed) с проверенной авто-страховкой Zero-Code-43.

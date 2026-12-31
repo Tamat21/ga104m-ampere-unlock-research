@@ -22,7 +22,7 @@ use uefi::{cstr16, guid, println, system, Char16, Guid};
 
 const ACPI2_GUID: Guid = guid!("8868e871-e4f1-11d3-bc22-0080c73c8881");
 
-const VERSION: &str = "2.2.0";
+const VERSION: &str = "2.3.0";
 const FUSE_BASE: u64 = 0x0082_0000;
 const FUSE_CTRL: u64 = FUSE_BASE + 0x00;
 const FUSE_ADDR: u64 = FUSE_BASE + 0x04;
@@ -2126,12 +2126,14 @@ fn launch_gsp_fwsec_direct(
     gpu: &GpuFound,
     spi_base: u32,
     cmd_override: u32,
+    patch_read_vbios_desc: bool,
     cold_pmc_en: u32,
     cold_pmc_dev: u32,
     cold_e218: u32,
     restore_priv_sec_before_fire: bool,
     restore_rdis_before_fire: bool,
     restore_fuse_plms_before_fire: bool,
+    restore_dsov_before_fire: bool,
     tag: &str,
 ) -> bool {
     let b = gpu.bar0;
@@ -2246,13 +2248,31 @@ fn launch_gsp_fwsec_direct(
     for i in 0..96 {
         dmem_words[pkc_w + i] = sig_words[i];
     }
-    // Optional DMAP init_cmd patch (DMAP signature 0x50414d44 + 11 dwords = byte +0x2c init_cmd)
+    // Optional DMAP init_cmd + FWSECLIC_READ_VBIOS_DESC patch (verified via REA on nvlddmkm.sys 0x140a55432 & 0x140a57310!)
+    // DMAP signature 0x50414d44: +2=cmd_in_off(0x7c0), +3=cmd_in_sz(0x40), +11=init_cmd(0x19=SB, 0x15=FRTS)
     let mut dmap_patched = false;
-    if cmd_override != 0 {
+    let mut vbios_desc_patched = false;
+    if cmd_override != 0 || patch_read_vbios_desc {
         for w_idx in 0..dmem_words.len().saturating_sub(14) {
             if dmem_words[w_idx] == 0x5041_4D44 {
-                dmem_words[w_idx + 11] = cmd_override;
-                dmap_patched = true;
+                if cmd_override != 0 {
+                    dmem_words[w_idx + 11] = cmd_override;
+                    dmap_patched = true;
+                }
+                if patch_read_vbios_desc {
+                    let cin_off = dmem_words[w_idx + 2] as usize;
+                    let cin_sz = dmem_words[w_idx + 3] as usize;
+                    if (cin_off & 3) == 0 && cin_sz >= 24 && (cin_off + 24) <= dmem_words.len() * 4 {
+                        let cw = cin_off / 4;
+                        dmem_words[cw] = 1;      // FWSECLIC_READ_VBIOS_DESC.version = 1
+                        dmem_words[cw + 1] = 24; // .size = 24 (0x18)
+                        dmem_words[cw + 2] = 0;  // .gfwImageOffset lo = 0
+                        dmem_words[cw + 3] = 0;  // .gfwImageOffset hi = 0
+                        dmem_words[cw + 4] = 0;  // .gfwImageSize = 0
+                        dmem_words[cw + 5] = 2;  // .flags = 2 (NV_PROM BAR0+0x300000)
+                        vbios_desc_patched = true;
+                    }
+                }
                 break;
             }
         }
@@ -2260,8 +2280,8 @@ fn launch_gsp_fwsec_direct(
 
     let _ = writeln!(
         out,
-        "  [{}] GSP_FWSEC_PARSED: spi=0x{:x} cmd=0x{:02x}(patched={}) stored=0x{:x} imem=0x{:x} dmem=0x{:x} uid={} fuse=0x{:x} sig_idx={}/{} sig0=0x{:08x} imem0=0x{:08x}",
-        tag, spi_base, cmd_override, dmap_patched, stored_sz, imem_sz, dmem_sz, ucode_id, fuse_ver, sig_idx, sig_cnt, sig_words[0], imem_words[0]
+        "  [{}] GSP_FWSEC_PARSED: spi=0x{:x} cmd=0x{:02x}(patched={} vbios_desc={}) dsov_lock={} stored=0x{:x} imem=0x{:x} dmem=0x{:x} uid={} fuse=0x{:x} sig_idx={}/{} sig0=0x{:08x} imem0=0x{:08x}",
+        tag, spi_base, cmd_override, dmap_patched, vbios_desc_patched, restore_dsov_before_fire, stored_sz, imem_sz, dmem_sz, ucode_id, fuse_ver, sig_idx, sig_cnt, sig_words[0], imem_words[0]
     );
     println!(
         "  [GSP-FWSEC {}] SPI 0x{:x} cmd=0x{:02x} sig[{}/{}] -> loading & firing GSP Falcon...",
@@ -2463,14 +2483,24 @@ fn launch_gsp_fwsec_direct(
     let rb_mod = rd32(rb, b, gsp_riscv + 0x180);
     let rb_bvec = rd32(rb, b, gsp_base + 0x104);
 
+    // Clear FWSEC status/error scratches before STARTCPU so each sub-run reports fresh telemetry
+    let _ = wr32(rb, b, 0x0000_1414, 0); // PBUS_SW_SCRATCH[05]
+    let _ = wr32(rb, b, 0x0000_1438, 0); // PBUS_SW_SCRATCH[14]
+    let _ = wr32(rb, b, 0x0000_1454, 0); // PBUS_SW_SCRATCH[21] (FWSEC-SB error code!)
+    let _ = wr32(rb, b, 0x0000_148C, 0); // PBUS_SW_SCRATCH[35]
+
+    // Lock DSOV & RDIS strictly BEFORE locking FUSE PLMs and PRIV_SEC_EN=1 so writes always land!
+    if restore_dsov_before_fire {
+        let _ = wr32(rb, b, 0x0082_0084, 1);
+    }
+    if restore_rdis_before_fire {
+        let _ = wr32(rb, b, 0x0082_1058, 1);
+    }
     if restore_fuse_plms_before_fire {
         for plm_off in [0x0082_00D0u64, 0x0082_00D8, 0x0082_00DC, 0x0082_00E0, 0x0082_00E4, 0x0082_00F4, 0x0082_3B1C] {
             let _ = wr32(rb, b, plm_off, 0xFFFF_FF8F);
         }
         let _ = wr32(rb, b, 0x0082_00F0, 0xFFFF_FFFC);
-    }
-    if restore_rdis_before_fire {
-        let _ = wr32(rb, b, 0x0082_1058, 1);
     }
     if restore_priv_sec_before_fire {
         let _ = wr32(rb, b, 0x0082_0164, 1);
@@ -2491,7 +2521,7 @@ fn launch_gsp_fwsec_direct(
         || (!is_badf(cctl_500us) && (cctl_500us & 0x10) == 0);
     let _ = writeln!(
         out,
-        "  [{}] GSP_FWSEC_LAUNCHED: CPUCTL 0x{:08x}->0x{:08x}->500us:0x{:08x} BROM_RB(PARA=0x{:x} ENG=0x{:x} UID=0x{:x} MOD=0x{:x} BVEC=0x{:x}) HWCFG2=0x{:08x} PRIV_SEC_EN={} G0_STAT=0x{:x}",
+        "  [{}] GSP_FWSEC_LAUNCHED: CPUCTL 0x{:08x}->0x{:08x}->500us:0x{:08x} BROM_RB(PARA=0x{:x} ENG=0x{:x} UID=0x{:x} MOD=0x{:x} BVEC=0x{:x}) HWCFG2=0x{:08x} DSOV={} PRIV_SEC_EN={} G0_STAT=0x{:x}",
         tag,
         cctl_pre,
         cctl_fire,
@@ -2502,15 +2532,16 @@ fn launch_gsp_fwsec_direct(
         rb_mod,
         rb_bvec,
         rd32(rb, b, gsp_base + 0x0F4),
+        rd32(rb, b, 0x0082_0084),
         rd32(rb, b, 0x0082_0434),
         rd32(rb, b, 0x0082_0C38)
     );
 
-    // 8. Poll GFW_BOOT (0x118234) and GSP HALTED up to 4000 ms
+    // 8. Poll GFW_BOOT (0x118234) and GSP HALTED up to 5000 ms
     let mut last_gfw = rd32(rb, b, 0x0011_8234);
     let mut gfw_ok = false;
     let mut done_ms = 0u32;
-    for tick in 1u32..=160u32 {
+    for tick in 1u32..=200u32 {
         boot::stall(Duration::from_millis(25));
         let ms = tick * 25;
         done_ms = ms;
@@ -2842,14 +2873,24 @@ fn replay_nv_prom_ifr_and_wait_gfw_ex(
     );
 
     // 7. Restore final security gates (Fuse PLMs / RDIS / PRIV_SEC_EN / optional DSOV) RIGHT BEFORE launching SEC2 RISC-V!
+    // Clear FWSEC status/error scratches before STARTCPU so each sub-run reports fresh telemetry
+    let _ = wr32(rb, b, 0x0000_1414, 0); // PBUS_SW_SCRATCH[05]
+    let _ = wr32(rb, b, 0x0000_1438, 0); // PBUS_SW_SCRATCH[14]
+    let _ = wr32(rb, b, 0x0000_1454, 0); // PBUS_SW_SCRATCH[21] (FWSEC-SB error code!)
+    let _ = wr32(rb, b, 0x0000_148C, 0); // PBUS_SW_SCRATCH[35]
+
+    // Lock DSOV & RDIS strictly BEFORE locking FUSE PLMs and PRIV_SEC_EN=1 so writes always land!
+    if restore_dsov_before_fire {
+        let _ = wr32(rb, b, 0x0082_0084, 1);
+    }
+    if restore_rdis_before_fire {
+        let _ = wr32(rb, b, 0x0082_1058, 1);
+    }
     if restore_fuse_plms_before_fire {
         for plm_off in [0x0082_00D0u64, 0x0082_00D8, 0x0082_00DC, 0x0082_00E0, 0x0082_00E4, 0x0082_00F4, 0x0082_3B1C] {
             let _ = wr32(rb, b, plm_off, 0xFFFF_FF8F);
         }
         let _ = wr32(rb, b, 0x0082_00F0, 0xFFFF_FFFC);
-    }
-    if restore_rdis_before_fire {
-        let _ = wr32(rb, b, 0x0082_1058, 1);
     }
     if restore_priv_sec_before_fire {
         let _ = wr32(rb, b, 0x0082_0164, 1);
@@ -3730,7 +3771,7 @@ fn run_step9_v20_full_hybrid_engine(out: &mut String, gpu: &GpuFound, pch: &PchG
     );
     let _ = writeln!(
         out,
-        "--- SECTION W: STEP 9 v2.0.0 FULL 6-STAGE HYBRID UNLOCK ENGINE + ZERO-CODE-43 FALLBACK ---"
+        "--- SECTION W: STEP 9 v2.3.0 5-STAGE REA FWSEC-SB (CMD 0x19 + READ_VBIOS_DESC) + ZERO-CODE-43 FALLBACK ---"
     );
     let _ = writeln!(
         out,
@@ -3739,7 +3780,7 @@ fn run_step9_v20_full_hybrid_engine(out: &mut String, gpu: &GpuFound, pch: &PchG
 
     let tsc_khz = calibrate_tsc_khz();
     let _ = writeln!(out, "  TSC_CALIB: {} ticks/ms (~{}.{} MHz)", tsc_khz, tsc_khz / 1000, (tsc_khz % 1000) / 100);
-    println!("  [v2.0.0 FULL HYBRID] 6 Vectors (SEC2 PROD/DBG + Direct GSP FWSEC-DBG/PROD) + Zero-Code-43 Guard");
+    println!("  [v2.3.0 REA FWSEC-SB] 5-Stage GSP CMD_SB(0x19)+READ_VBIOS_DESC + DSOV=0/1 + Zero-Code-43 Guard");
 
     let (bars, cold_pmc_en, cold_pmc_dev, cold_e218, cold_fuses) = {
         let mut rb = match unsafe {
@@ -3781,10 +3822,10 @@ fn run_step9_v20_full_hybrid_engine(out: &mut String, gpu: &GpuFound, pch: &PchG
 
     let mut jackpot = false;
     let mut last_tag = String::from("NONE");
-    let mut hint_t_10: u64 = 31_260; // Centered on v2.1.0 3/3 shot-1 sweet spot (3125.6 us)!
+    let mut hint_t_10: u64 = 31_380; // Centered on v2.2.0 sweet spot (3134.3 - 3142.1 us)!
 
-    // ===== STAGE 1: DIRECT GSP FALCON FWSEC-DEBUG (app=0x45 @ SPI 0x26E00, PRIV=0, cmds 0x00 / 0x0E / 0x12) =====
-    println!("  [STAGE 1/4] DIRECT GSP FALCON -> FWSEC-DEBUG (SPI 0x26E00, PRIV=0, cmds 0x00/0x0E/0x12)...");
+    // ===== STAGE 1: DIRECT GSP FALCON FWSEC-DEBUG (SPI 0x26E00, PRIV=0) -> CMD_SB (0x19) + READ_VBIOS_DESC! =====
+    println!("  [STAGE 1/5] GSP FWSEC-DEBUG (SPI 0x26E00, PRIV=0): CMD_SB(0x19) + READ_VBIOS_DESC (DSOV=0 -> DSOV=1)...");
     if let Some(tag1) = acquire_dsov0_shot(out, gpu, pch, &bars, tsc_khz, "S1", 14, &mut hint_t_10) {
         last_tag = tag1;
         if let Ok(mut rb) = unsafe {
@@ -3801,15 +3842,20 @@ fn run_step9_v20_full_hybrid_engine(out: &mut String, gpu: &GpuFound, pch: &PchG
                 let b = gpu.bar0;
                 let _ = wr32(&mut rb, b, 0x0000_E208, 0x0000_0000);
                 let rdis_diff = unlock_48sm_and_restore_fuses(out, &mut rb, b, &cold_fuses, true, true, "S1");
-                for &(cmd_ov, lbl) in &[(0x00u32, "S1A_GSP_DBG_C00"), (0x0Eu32, "S1B_GSP_DBG_C0E"), (0x12u32, "S1C_GSP_DBG_C12")] {
+                for &(cmd_ov, p_desc, lock_dsov, lbl) in &[
+                    (0x19u32, true, false, "S1A_DBG_P0_SB19_D0"),
+                    (0x00u32, true, false, "S1B_DBG_P0_C00D_D0"),
+                    (0x19u32, true, true,  "S1C_DBG_P0_SB19_D1"),
+                ] {
                     if launch_gsp_fwsec_direct(
-                        out, &mut rb, gpu, 0x0002_6E00, cmd_ov, cold_pmc_en, cold_pmc_dev, cold_e218,
-                        false, false, false, lbl
+                        out, &mut rb, gpu, 0x0002_6E00, cmd_ov, p_desc, cold_pmc_en, cold_pmc_dev, cold_e218,
+                        false, false, false, lock_dsov, lbl
                     ) {
+                        let _ = wr32(&mut rb, b, 0x0082_0084, 1);
+                        if rdis_diff { let _ = wr32(&mut rb, b, 0x0082_1058, 1); }
                         for plm_off in [0x0082_00D0u64, 0x0082_00D8, 0x0082_00DC, 0x0082_00E0, 0x0082_00E4, 0x0082_00F4] {
                             let _ = wr32(&mut rb, b, plm_off, 0xFFFF_FF8F);
                         }
-                        if rdis_diff { let _ = wr32(&mut rb, b, 0x0082_1058, 1); }
                         let _ = wr32(&mut rb, b, 0x0082_0164, 1);
                         let _ = wr32(&mut rb, b, 0x0082_0434, 1);
                         jackpot = true;
@@ -3824,9 +3870,9 @@ fn run_step9_v20_full_hybrid_engine(out: &mut String, gpu: &GpuFound, pch: &PchG
         }
     }
 
-    // ===== STAGE 2: DIRECT GSP FALCON FWSEC-DEBUG (app=0x45 @ SPI 0x26E00, PRIV=1, cmds 0x00 / 0x0E / 0x12) =====
+    // ===== STAGE 2: DIRECT GSP FALCON FWSEC-DEBUG (SPI 0x26E00, PRIV=1, DSOV=1) -> CMD_SB (0x19) + READ_VBIOS_DESC! =====
     if !jackpot {
-        println!("  [STAGE 2/4] DIRECT GSP FALCON -> FWSEC-DEBUG (SPI 0x26E00, PRIV=1)...");
+        println!("  [STAGE 2/5] GSP FWSEC-DEBUG (SPI 0x26E00, PRIV=1, DSOV=1): CMD_SB(0x19) + READ_VBIOS_DESC...");
         if let Some(tag2) = acquire_dsov0_shot(out, gpu, pch, &bars, tsc_khz, "S2", 14, &mut hint_t_10) {
             last_tag = tag2;
             if let Ok(mut rb) = unsafe {
@@ -3843,17 +3889,13 @@ fn run_step9_v20_full_hybrid_engine(out: &mut String, gpu: &GpuFound, pch: &PchG
                     let b = gpu.bar0;
                     let _ = wr32(&mut rb, b, 0x0000_E208, 0x0000_0000);
                     let rdis_diff = unlock_48sm_and_restore_fuses(out, &mut rb, b, &cold_fuses, true, true, "S2");
-                    for &(cmd_ov, lbl) in &[(0x00u32, "S2A_GSP_DBG_P1_C00"), (0x0Eu32, "S2B_GSP_DBG_P1_C0E"), (0x12u32, "S2C_GSP_DBG_P1_C12")] {
-                        if launch_gsp_fwsec_direct(
-                            out, &mut rb, gpu, 0x0002_6E00, cmd_ov, cold_pmc_en, cold_pmc_dev, cold_e218,
-                            true, rdis_diff, true, lbl
-                        ) {
-                            jackpot = true;
-                            break;
-                        }
-                    }
-                    if !jackpot {
-                        dump_gfw_fmc_telemetry(out, &mut rb, b, "S2_POST_GSP_DBG_P1");
+                    if launch_gsp_fwsec_direct(
+                        out, &mut rb, gpu, 0x0002_6E00, 0x19u32, true, cold_pmc_en, cold_pmc_dev, cold_e218,
+                        true, rdis_diff, true, true, "S2A_DBG_P1_SB19_D1"
+                    ) {
+                        jackpot = true;
+                    } else {
+                        dump_gfw_fmc_telemetry(out, &mut rb, b, "S2_POST_GSP_DBG_P1_D1");
                     }
                     restore_mse_temp(out, &mut rb, gpu, orig_cmd);
                 }
@@ -3861,9 +3903,9 @@ fn run_step9_v20_full_hybrid_engine(out: &mut String, gpu: &GpuFound, pch: &PchG
         }
     }
 
-    // ===== STAGE 3: DIRECT GSP FALCON FWSEC-PROD (app=0x85 @ SPI 0x35BAC, PROD 41/41 fuses, PRIV=1) =====
+    // ===== STAGE 3: DIRECT GSP FALCON FWSEC-PROD (SPI 0x35BAC, PROD fuses, PRIV=1, DSOV=1) -> 100% STOCK PROD + 48 SM! =====
     if !jackpot {
-        println!("  [STAGE 3/4] DIRECT GSP FALCON -> FWSEC-PROD (SPI 0x35BAC, PROD 41/41 fuses, PRIV=1)...");
+        println!("  [STAGE 3/5] GSP FWSEC-PROD (SPI 0x35BAC, PROD, PRIV=1, DSOV=1): CMD_SB(0x19) + READ_VBIOS_DESC...");
         if let Some(tag3) = acquire_dsov0_shot(out, gpu, pch, &bars, tsc_khz, "S3", 14, &mut hint_t_10) {
             last_tag = tag3;
             if let Ok(mut rb) = unsafe {
@@ -3880,17 +3922,13 @@ fn run_step9_v20_full_hybrid_engine(out: &mut String, gpu: &GpuFound, pch: &PchG
                     let b = gpu.bar0;
                     let _ = wr32(&mut rb, b, 0x0000_E208, 0x0000_0000);
                     let rdis_diff = unlock_48sm_and_restore_fuses(out, &mut rb, b, &cold_fuses, true, false, "S3");
-                    for &(cmd_ov, lbl) in &[(0x00u32, "S3A_GSP_PROD_P1_C00"), (0x0Eu32, "S3B_GSP_PROD_P1_C0E"), (0x12u32, "S3C_GSP_PROD_P1_C12")] {
-                        if launch_gsp_fwsec_direct(
-                            out, &mut rb, gpu, 0x0003_5BAC, cmd_ov, cold_pmc_en, cold_pmc_dev, cold_e218,
-                            true, rdis_diff, true, lbl
-                        ) {
-                            jackpot = true;
-                            break;
-                        }
-                    }
-                    if !jackpot {
-                        dump_gfw_fmc_telemetry(out, &mut rb, b, "S3_POST_GSP_PROD_P1");
+                    if launch_gsp_fwsec_direct(
+                        out, &mut rb, gpu, 0x0003_5BAC, 0x19u32, true, cold_pmc_en, cold_pmc_dev, cold_e218,
+                        true, rdis_diff, true, true, "S3A_PRD_P1_SB19_D1"
+                    ) {
+                        jackpot = true;
+                    } else {
+                        dump_gfw_fmc_telemetry(out, &mut rb, b, "S3_POST_GSP_PROD_P1_D1");
                     }
                     restore_mse_temp(out, &mut rb, gpu, orig_cmd);
                 }
@@ -3898,9 +3936,9 @@ fn run_step9_v20_full_hybrid_engine(out: &mut String, gpu: &GpuFound, pch: &PchG
         }
     }
 
-    // ===== STAGE 4: DIRECT GSP FALCON FWSEC-PROD (app=0x85 @ SPI 0x35BAC, PROD 41/41 fuses, PRIV=0, cmds 0x00/0x0E/0x12) =====
+    // ===== STAGE 4: DIRECT GSP FALCON FWSEC-PROD (SPI 0x35BAC, PROD fuses, PRIV=1, DSOV=0) -> FRESH SHOT! =====
     if !jackpot {
-        println!("  [STAGE 4/4] DIRECT GSP FALCON -> FWSEC-PROD (SPI 0x35BAC, PRIV=0, cmds 0x00/0x0E/0x12)...");
+        println!("  [STAGE 4/5] GSP FWSEC-PROD (SPI 0x35BAC, PROD, PRIV=1, DSOV=0): CMD_SB(0x19) + READ_VBIOS_DESC...");
         if let Some(tag4) = acquire_dsov0_shot(out, gpu, pch, &bars, tsc_khz, "S4", 14, &mut hint_t_10) {
             last_tag = tag4;
             if let Ok(mut rb) = unsafe {
@@ -3917,15 +3955,55 @@ fn run_step9_v20_full_hybrid_engine(out: &mut String, gpu: &GpuFound, pch: &PchG
                     let b = gpu.bar0;
                     let _ = wr32(&mut rb, b, 0x0000_E208, 0x0000_0000);
                     let rdis_diff = unlock_48sm_and_restore_fuses(out, &mut rb, b, &cold_fuses, true, false, "S4");
-                    for &(cmd_ov, lbl) in &[(0x00u32, "S4A_GSP_PROD_C00"), (0x0Eu32, "S4B_GSP_PROD_C0E"), (0x12u32, "S4C_GSP_PROD_C12")] {
+                    if launch_gsp_fwsec_direct(
+                        out, &mut rb, gpu, 0x0003_5BAC, 0x19u32, true, cold_pmc_en, cold_pmc_dev, cold_e218,
+                        true, rdis_diff, true, false, "S4A_PRD_P1_SB19_D0"
+                    ) {
+                        jackpot = true;
+                    } else {
+                        dump_gfw_fmc_telemetry(out, &mut rb, b, "S4_POST_GSP_PROD_P1_D0");
+                    }
+                    restore_mse_temp(out, &mut rb, gpu, orig_cmd);
+                }
+            }
+        }
+    }
+
+    // ===== STAGE 5: DIRECT GSP FALCON FWSEC-PROD (SPI 0x35BAC, PROD fuses, PRIV=0) -> CMD_SB (0x19) + Stage-0 Seed + DSOV=0/1! =====
+    if !jackpot {
+        println!("  [STAGE 5/5] GSP FWSEC-PROD (SPI 0x35BAC, PROD, PRIV=0): CMD_SB(0x19) + Stage-0 Handoff Seed (DSOV=0 -> DSOV=1)...");
+        if let Some(tag5) = acquire_dsov0_shot(out, gpu, pch, &bars, tsc_khz, "S5", 14, &mut hint_t_10) {
+            last_tag = tag5;
+            if let Ok(mut rb) = unsafe {
+                boot::open_protocol::<PciRootBridgeIo>(
+                    OpenProtocolParams {
+                        handle: gpu.rb_handle,
+                        agent: boot::image_handle(),
+                        controller: None,
+                    },
+                    OpenProtocolAttributes::GetProtocol,
+                )
+            } {
+                if let Some(orig_cmd) = enable_mse_temp(out, &mut rb, gpu) {
+                    let b = gpu.bar0;
+                    let _ = wr32(&mut rb, b, 0x0000_E208, 0x0000_0000);
+                    let rdis_diff = unlock_48sm_and_restore_fuses(out, &mut rb, b, &cold_fuses, true, false, "S5");
+                    // Pre-seed Stage-0 NVGI completion scratch registers (COLD_BIOS match: AON[0x8388]=0x00040b8f, SCRATCH[25]=0x00140000)
+                    let _ = wr32(&mut rb, b, 0x0011_8388, 0x0004_0B8F);
+                    let _ = wr32(&mut rb, b, 0x0000_1464, 0x0014_0000);
+                    for &(cmd_ov, p_desc, lock_dsov, lbl) in &[
+                        (0x19u32, true, false, "S5A_PRD_P0_SB19_SEED_D0"),
+                        (0x19u32, true, true,  "S5B_PRD_P0_SB19_SEED_D1"),
+                    ] {
                         if launch_gsp_fwsec_direct(
-                            out, &mut rb, gpu, 0x0003_5BAC, cmd_ov, cold_pmc_en, cold_pmc_dev, cold_e218,
-                            false, false, false, lbl
+                            out, &mut rb, gpu, 0x0003_5BAC, cmd_ov, p_desc, cold_pmc_en, cold_pmc_dev, cold_e218,
+                            false, false, false, lock_dsov, lbl
                         ) {
+                            let _ = wr32(&mut rb, b, 0x0082_0084, 1);
+                            if rdis_diff { let _ = wr32(&mut rb, b, 0x0082_1058, 1); }
                             for plm_off in [0x0082_00D0u64, 0x0082_00D8, 0x0082_00DC, 0x0082_00E0, 0x0082_00E4, 0x0082_00F4] {
                                 let _ = wr32(&mut rb, b, plm_off, 0xFFFF_FF8F);
                             }
-                            if rdis_diff { let _ = wr32(&mut rb, b, 0x0082_1058, 1); }
                             let _ = wr32(&mut rb, b, 0x0082_0164, 1);
                             let _ = wr32(&mut rb, b, 0x0082_0434, 1);
                             jackpot = true;
@@ -3933,7 +4011,7 @@ fn run_step9_v20_full_hybrid_engine(out: &mut String, gpu: &GpuFound, pch: &PchG
                         }
                     }
                     if !jackpot {
-                        dump_gfw_fmc_telemetry(out, &mut rb, b, "S4_POST_GSP_PROD_P0");
+                        dump_gfw_fmc_telemetry(out, &mut rb, b, "S5_POST_GSP_PROD_P0");
                     }
                     restore_mse_temp(out, &mut rb, gpu, orig_cmd);
                 }
@@ -4036,7 +4114,7 @@ fn run_step9_v20_full_hybrid_engine(out: &mut String, gpu: &GpuFound, pch: &PchG
         boot::stall(Duration::from_millis(500));
         println!();
         println!("================================================================");
-        println!(" *** 6-STAGE HYBRID DONE | ANTI-CODE-43 STOCK RECOVERY={} ***", rec_ok);
+        println!(" *** 5-STAGE REA FWSEC-SB DONE | ANTI-CODE-43 STOCK RECOVERY={} ***", rec_ok);
         println!(" GPU IS CLEAN & HEALTHY (GFW=0x{:04x}, FB={} MiB) -> ZERO CODE 43!", rec_gfw, rec_fb);
         println!(" >>> Press [Enter] to boot straight into Windows & send dump! <<<");
         println!("================================================================");
