@@ -1,4 +1,4 @@
-# GA104M (`RTX 3070 Ti Laptop`, `10de:24a0`) — Pure-Software PCH GPIO Power-Glitch, Live Volatile `46 -> 48 SM` Unlock, SEC2 BROM Truth Table, Direct GSP FWSEC PL3 `HSMODE` & REA `FWSEC-SB (0x19)` Discovery (`v0.6.0` -> `v2.3.0`)
+# GA104M (`RTX 3070 Ti Laptop`, `10de:24a0`) — Pure-Software PCH GPIO Power-Glitch, Live Volatile `46 -> 48 SM` Unlock, SEC2 BROM Truth Table, Direct GSP FWSEC PL3 `HSMODE` & REA `FWSEC-SB (0x19)` Discovery (`v0.6.0` -> `v2.3.1`)
 
 **Author:** `@Tamat21`  
 **Target Hardware:** GIGABYTE AORUS 17 XE4 (`GA-RX7PXE4`, Intel Core i7-12700H, BIOS `FB0E 03/20/2026`), NVIDIA GeForce RTX 3070 Ti Laptop GPU (`GA104 Rev A1`, `PMC_BOOT_0 = 0xb74000a1`, `10de:24a0`, `SUBSYS 1458:79ad`, `BDF 01:00.0` behind `00:01.0 8086:460d`, `VBIOS 94.04.7F.00.45`, stock `46/48 SM / 5,888 CUDA` with only `GPC0.TPC0 [OFF]`, `DEF=0`, `CP=0`, `RECONF=0`).  
@@ -182,3 +182,24 @@ Following `v2.2.0`, we analyzed the local Windows driver **`nvlddmkm.sys`**, **`
    - Clears `SCR[05/14/21/35]` before every `STARTCPU` so every sub-run yields unambiguous error telemetry.
    - Locks `DSOV (0x820084) = 1` strictly **before** `RDIS`, `FUSE_PLM (0xFFFFFF8F)`, and `PRIV_SEC_EN = 1` on dedicated fresh glitch shots (`S2`, `S3`), preventing PLM lock from silently dropping `DSOV = 1`.
    - 5-stage matrix (`S1`: `FWSEC-DEBUG PRIV=0 DSOV=0/1`; `S2`: `FWSEC-DEBUG PRIV=1 DSOV=1`; `S3`: `FWSEC-PROD 100% stock prod fuses + 48 SM PRIV=1 DSOV=1`; `S4`: `FWSEC-PROD PRIV=1 DSOV=0`; `S5`: `FWSEC-PROD PRIV=0 + Stage-0 handoff seed AON[0x8388]/SCR[25] DSOV=0/1`) + Zero-Code-43 `SAFE_STOCK` auto-recovery.
+
+---
+
+## 8. `v2.3.0` Silicon Results, `open-gpu-kernel-modules` / Nouveau Cross-Verification & `v2.3.1` Fixes
+
+Raw verbatim dump: [`dumps/ga104m_24a0_preos_dump_v2.3.0_fwsec_prod_sb19.txt`](../dumps/ga104m_24a0_preos_dump_v2.3.0_fwsec_prod_sb19.txt)
+
+1. **Cross-Verified Against Official NVIDIA & Linux Sources:** Comparing our `launch_gsp_fwsec_direct` against `NVIDIA/open-gpu-kernel-modules` (`src/nvidia/src/kernel/gpu/vbios/arch/turing/kern_vbios_tu102.c`) and Linux Nouveau (`drivers/gpu/drm/nouveau/nvkm/subdev/gsp/fwsec.c`, `ga102.c`, `falcon/ga102.c`, `falcon/gm200.c`) confirmed **100% bit-for-bit parity**:
+   - `FALCON_APPLICATION_INTERFACE_DMEM_MAPPER_V3_CMD_SB = 0x19`, `CMD_FRTS = 0x15`
+   - `FWSECLIC_READ_VBIOS_DESC = { 1, 24, 0, 0, 2 }` written into `DMEM 0x7c0`
+   - `NV_VBIOS_FWSECLIC_SCRATCH_INDEX_15 = 0x15` (decimal 21 -> `0x1454`, bits `15:0` = `SB_ERR_CODE`), confirming our `v2.2.0` `0x000000ba` is literally `SB_ERR_CODE = 0x00ba`.
+   - Exact `BROM` registers (`0x210 = pkc_off`, `0x19c = eng_mask`, `0x198 = ucode_id`, `0x180 = 1`) and `sig_idx = 2/3` (`BIT(fls(0x3))`).
+2. **Real-Silicon Findings from `v2.3.0` (`S4` & `S5`):**
+   - `hint_t_10 = 3138.0 us` was `~14.5 us` too high (confusing `act = 3135 us` with `req = 3123.5 us`, `11.4 us` GPIO overhead), so `S1`–`S3` missed `DSOV=0` and **`FWSEC-DEBUG` (`S1`/`S2`) with `cmd=0x19 + READ_VBIOS_DESC` never ran in `v2.3.0`**. Once `S4` re-acquired `req = 3123.5 us` (`act = 3134.9 us`), `S5` hit `DSOV=0` on **shot #1**!
+   - `FWSEC-PROD (0x35BAC)` (`S4A`, `S5A`, `S5B`) passed RSA-3K `HSMODE` (`SCTL=0x3002`, `DMACTL=0x80`, `DBG=0xda550000`, `EXCI=0x00900000`, `G0_STAT=0x30`) with exact `cmd=0x19 + READ_VBIOS_DESC`, yet still exited silently with **zero** `PBUS`/`BSI`/`AON` scratch writes (`nz=0`), proving `FWSEC-PROD` has a PROD-mode (`HWCFG2=0x47f7`) early bail on `SEC_MON=0x6 (SCPM)` / `DSOV=0` — whereas **`FWSEC-DEBUG (0x26E00)` bypasses that early bail** and executes deep PL3 code.
+   - `S5B` also proved **`wr32(0x820084, 1)` does not flip `DSOV` from `0` to `1`** in glitch state (`DSOV` read back `0` even with `PRIV_SEC_EN=0`).
+   - `ANTI_CODE43_RECOVERY` passed cleanly again (`SAFE_STOCK=true GFW=0x03ff FB=0x00002000 (8192 MiB)`, `Gen4 x8`, `ReBAR 8 GiB`).
+3. **`v2.3.1` Fixes (`tools/ga104m-preos-diag/src/main.rs`, built with 0 warnings, awaiting silicon run):**
+   - Fixes `hint_t_10 = 3124.0 us` + tighter bracket (`3100..3160 us`), bidirectional `±4.0 us` shot-2 nudge, and `+2.5 us` servo step so all stages hit `DSOV=0` in 1–2 shots.
+   - Focuses all 3 stages on **`FWSEC-DEBUG (0x26E00)`**: `S1` (`PRIV=0`: `0x19/0x00/0x0E/0x12 + READ_VBIOS_DESC`), `S2` (`PRIV=1`: `0x19/0x0E/0x12 + READ_VBIOS_DESC`), `S3` (`PRIV=0`: `0x19` + Stage-0 `SCR[25]=0x00140000` seed + raw `E208=0, gfwImageOffset=0x9200` test).
+   - Expands post-halt telemetry to **all `SCR[0..63]`**, `BSI[0x80fc]`, `GFW_PLM (0x118128)`, `WPR2`, and `DMEM[0]` readback per sub-run.

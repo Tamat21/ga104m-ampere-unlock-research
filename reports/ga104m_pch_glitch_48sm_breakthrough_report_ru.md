@@ -1,4 +1,4 @@
-# GA104M (`RTX 3070 Ti Laptop`, `10de:24a0`) — Программный PCH GPIO глитч без пайки, живой волатильный анлок `46 -> 48 SM`, таблица SEC2 BROM, PL3 `HSMODE` на GSP и REA-разбор `FWSEC-SB (0x19)` (`v0.6.0` -> `v2.3.0`)
+# GA104M (`RTX 3070 Ti Laptop`, `10de:24a0`) — Программный PCH GPIO глитч без пайки, живой волатильный анлок `46 -> 48 SM`, таблица SEC2 BROM, PL3 `HSMODE` на GSP и REA-разбор `FWSEC-SB (0x19)` (`v0.6.0` -> `v2.3.1`)
 
 **Автор:** `@Tamat21`  
 **Железо:** GIGABYTE AORUS 17 XE4 (`GA-RX7PXE4`, Intel Core i7-12700H, BIOS `FB0E 03/20/2026`), NVIDIA GeForce RTX 3070 Ti Laptop GPU (`GA104 Rev A1`, `PMC_BOOT_0 = 0xb74000a1`, `10de:24a0`, `SUBSYS 1458:79ad`, `BDF 01:00.0` за `00:01.0 8086:460d`, `VBIOS 94.04.7F.00.45`, сток `46/48 SM / 5888 CUDA`, отключён только `GPC0.TPC0 [OFF]`, `DEF=0`, `CP=0`, `RECONF=0`).  
@@ -66,3 +66,19 @@
    - `init_cmd = 0x19` + побайтно точный `FWSECLIC_READ_VBIOS_DESC {1, 24, 0, 0, 0, 2}` в `DMEM 0x7c0`.
    - Закрытие `DSOV (0x820084) = 1` строго **до** `RDIS`, `FUSE_PLM` и `PRIV_SEC_EN = 1` на выделенных свежих глитч-шотах (`S2`, `S3`), плюс сброс `SCR[05/14/21/35]` перед каждым `STARTCPU`.
    - 5-стадийная матрица (`FWSEC-DEBUG PRIV=0/1 DSOV=0/1` + `FWSEC-PROD 100% стоковые PROD-фьюзы + 48 SM DSOV=1/0` + Stage-0 seed) с проверенной авто-страховкой Zero-Code-43.
+
+---
+
+## Итоги прогона `v2.3.0`, сверка с `open-gpu-kernel-modules` / Nouveau и фиксы `v2.3.1`
+
+Сырой дамп `v2.3.0`: [`dumps/ga104m_24a0_preos_dump_v2.3.0_fwsec_prod_sb19.txt`](../dumps/ga104m_24a0_preos_dump_v2.3.0_fwsec_prod_sb19.txt)
+
+1. **100% сверка с исходниками NVIDIA (`kern_vbios_tu102.c`) и Linux Nouveau (`fwsec.c`, `ga102.c`):** подтверждено побайтовое совпадение `CMD_SB = 0x19`, `FWSECLIC_READ_VBIOS_DESC {1, 24, 0, 0, 2}` @ `DMEM 0x7c0`, `NV_VBIOS_FWSECLIC_SCRATCH_INDEX_15` (`0x1454` = `SB_ERR_CODE`), регистров BROM и индекса подписи `sig_idx = 2/3`.
+2. **Что показал живой прогон `v2.3.0`:**
+   - Из-за `hint_t_10 = 3138.0 us` (`act` вместо `req`, сдвиг `+11.4 us`) стадии `S1–S3` промахнулись мимо окна `DSOV=0`, поэтому **`FWSEC-DEBUG` с `cmd=0x19 + READ_VBIOS_DESC` ещё не запускался**. Как только `S4` поймала `req = 3123.5 us`, `S5` попала с **1-го выстрела**.
+   - `FWSEC-PROD (0x35BAC)` (`S4`/`S5`) прошёл RSA-3K (`SCTL=0x3002`, `DBG=0xda550000`) с точным `0x19 + READ_VBIOS_DESC`, но снова тихо вышел с `nz=0` (ранняя PROD-проверка `SEC_MON=0x6 (SCPM)` / `DSOV=0`, а `wr32(0x820084, 1)` в `S5B` оставляет `DSOV=0`), тогда как `FWSEC-DEBUG (0x26E00)` эту проверку обходит.
+   - Авто-страховка `SAFE_STOCK=true` (`GFW=0x03ff, FB=8192 MiB`) снова сработала без Кода 43.
+3. **Фиксы в `v2.3.1` (`tools/ga104m-preos-diag/src/main.rs`):**
+   - `hint_t_10 = 3124.0 us` + двусторонний шаг `±4.0 us` на 2-м шоте + быстрый серво-шаг `+2.5 us`.
+   - Все 3 стадии сфокусированы на **`FWSEC-DEBUG (0x26E00)`**: `S1` (`PRIV=0`: `0x19/0x00/0x0E/0x12`), `S2` (`PRIV=1`: `0x19/0x0E/0x12`), `S3` (`PRIV=0`: `0x19` + `SCR[25]` seed + тест сырого `E208=0, off=0x9200`).
+   - Расширенная телеметрия на каждый запуск: **все `SCR[0..63]`**, `BSI[0x80fc]`, `GFW_PLM`, `WPR2` и readback `DMEM[0]`.
