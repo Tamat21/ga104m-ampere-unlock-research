@@ -1,4 +1,4 @@
-# GA104M (`RTX 3070 Ti Laptop`, `10de:24a0`) — Программный PCH GPIO глитч без пайки, живой волатильный анлок `46 -> 48 SM`, таблица SEC2 BROM, PL3 `HSMODE` на GSP и REA-разбор `FWSEC-SB (0x19)` (`v0.6.0` -> `v2.3.2`)
+# GA104M (`RTX 3070 Ti Laptop`, `10de:24a0`) — Программный PCH GPIO глитч без пайки, живой волатильный анлок `46 -> 48 SM`, таблица SEC2 BROM, PL3 `HSMODE` на GSP и REA-разбор `FWSEC-SB (0x19)` (`v0.6.0` -> `v2.3.3`)
 
 **Автор:** `@Tamat21`  
 **Железо:** GIGABYTE AORUS 17 XE4 (`GA-RX7PXE4`, Intel Core i7-12700H, BIOS `FB0E 03/20/2026`), NVIDIA GeForce RTX 3070 Ti Laptop GPU (`GA104 Rev A1`, `PMC_BOOT_0 = 0xb74000a1`, `10de:24a0`, `SUBSYS 1458:79ad`, `BDF 01:00.0` за `00:01.0 8086:460d`, `VBIOS 94.04.7F.00.45`, сток `46/48 SM / 5888 CUDA`, отключён только `GPC0.TPC0 [OFF]`, `DEF=0`, `CP=0`, `RECONF=0`).  
@@ -69,7 +69,7 @@
 
 ---
 
-## Итоги прогона `v2.3.0`, полный аудит кода/REA и сборка `v2.3.2`
+## Итоги прогона `v2.3.0`, полный аудит кода/REA и сборка `v2.3.3`
 
 Сырой дамп `v2.3.0`: [`dumps/ga104m_24a0_preos_dump_v2.3.0_fwsec_prod_sb19.txt`](../dumps/ga104m_24a0_preos_dump_v2.3.0_fwsec_prod_sb19.txt)
 
@@ -78,8 +78,8 @@
    - Из-за `hint_t_10 = 3138.0 us` (`act` вместо `req`, сдвиг `+11.4 us`) стадии `S1–S3` промахнулись мимо окна `DSOV=0`, поэтому **`FWSEC-DEBUG` с `cmd=0x19 + READ_VBIOS_DESC` ещё не запускался**. Как только `S4` поймала `req = 3123.5 us`, `S5` попала с **1-го выстрела**.
    - `FWSEC-PROD (0x35BAC)` (`S4`/`S5`) прошёл RSA-3K (`SCTL=0x3002`, `DBG=0xda550000`) с точным `0x19 + READ_VBIOS_DESC`, но снова тихо вышел с `nz=0` (ранняя PROD-проверка `SEC_MON=0x6 (SCPM)` / `DSOV=0`, а `wr32(0x820084, 1)` в `S5B` оставляет `DSOV=0`), тогда как `FWSEC-DEBUG (0x26E00)` эту проверку обходит.
    - Авто-страховка `SAFE_STOCK=true` (`GFW=0x03ff, FB=8192 MiB`) снова сработала без Кода 43.
-3. **Усиление и фиксы в `v2.3.2` (`tools/ga104m-preos-diag/`, `0` предупреждений, `4/4` юнит-теста `cargo test --lib`, ждёт прогона на железе):**
-   - **Безопасность железа и USB:** добавлен жёсткий `BOARD_GUARD` (`SUBSYS 1458:79AD` + `SBRG 0xFD000000` + `P1PE/P1RE` GNVS и полярности `0/0`); убран `fs.rename()` на AMI Aptio V `Fat.efi` (бэкап `_prev.txt` через чистый `read + write + flush`).
-   - **Полная подготовка `GSP` / `PCI` и фьюзов до `FWSEC`:** исправлена несмежная карта `GPC1..5` `TPC_DEF_OFFS`/`TPC_CP_OFFS` (`@physicsdolphin` `cmp_fuse_core.rs`); добавлен динамический поиск ReBAR ExtCap (`0x0015`); расширен снепшот фьюзов и все **14** `COLD_BIOS` FUSE/FEAT/SEC_MON PLM; восстановление `SUBSYS`/BARs/PCIe + **`PCI MSE | BME (0x0006)`** перенесено ДО запуска `FWSEC`; добавлены `FBIF_TRANSCFG(0) = 0x15`, проверка `BCR_CTRL.VALID`, чтение живого `PMC_BOOT_0` для `FALCON_RM`, сброс `BSI[0x80fc]` и read-only телеметрия `SE_M3 (0x8e18)` (`@Unbistrackted` `#479`).
-   - **Чистая изоляция стадий + `GlitchServo` + Stage 3 Soft-Brownout `SCPM=0`:** быстрый выход из горячего дрейфа (`hi = 3220 us`, шаги `+30/+60 us`); в Stage 2 убраны сломанные повторы поверх залоченного `PRIV_SEC_EN=1`; добавлена **Stage 3 (`off_ms = 100/200 ms`)** — проверка мягкого недоразряда на предмет `DSOV=0` при чистом `SEC_MON == 0` (`SCPM_MON == 0`) с мгновенным запуском `FWSEC-PROD SB19` при успехе.
-   - **Вынесенное тестируемое ядро ([`src/lib.rs`](../tools/ga104m-preos-diag/src/lib.rs)):** 4 хост-теста проверяют `BOARD_GUARD`, несмежную карту `GPC1..5`, патчер V3/DMAP `SB19` и сходимость `GlitchServo`.
+3. **Усиление и фиксы в `v2.3.2` -> `v2.3.3` (`tools/ga104m-preos-diag/`, `0` предупреждений, `6/6` юнит-тестов `cargo test --lib`, ждёт прогона на железе):**
+   - **Безопасность железа и USB:** жёсткий `BOARD_GUARD` (`SUBSYS 1458:79AD` + `SBRG 0xFD000000` + `P1PE/P1RE` GNVS и полярности `0/0`) теперь блокирует чужие платы и прямо на диспетчере клавиш в `main()`, и внутри GPIO-функций; убран `fs.rename()` на AMI Aptio V `Fat.efi` (бэкап `_prev.txt` через чистый `read + write + flush`).
+   - **Полная подготовка `GSP`/`PCI` и новая телеметрия `#169` (`FWSEC 0x3aeb..0x3d63`):** исправлена несмежная карта `GPC1..5` `DEF/CP`; добавлены динамический ReBAR ExtCap (`0x0015`), все **14** `COLD_BIOS` PLM, `SUBSYS` + `PCI MSE | BME (0x0006)` + `FBIF_TRANSCFG(0) = 0x15` + `BCR_CTRL.VALID` ДО запуска `FWSEC`; добавлен лог **`FUSE_MISMATCH`** (покажет точные адреса тех `2/41` фьюзов, которые не записались в `v2.3.0`) и блок **`TELEM_PRI_RING`** (`RING_TPC[0..5] 0x124054..0x126854`, `BSI_OVR 0x1182ac/b0`, `PLM_D0/DC`, `SE_M3`) по разбору `@Unbistrackted` (`#169`), плюс защита Stage 1 от грязного запуска `S1B`, если `S1A` уже дошёл до перелока `PLM_D0/DC` (`0x3aeb`).
+   - **Исправленная Stage 3 (ультракороткое колено `2 ms / 10 ms`) + `GlitchServo`:** сверка с нашим же дампом `v1.0.0` показала, что `off_ms = 30/80/300 ms` уже бьют `SCPM_M=1` на `3191..3215 us` без `DSOV=0` (поэтому `100/200 ms` с `hi=3200 us` в `v2.3.2` были бы холостыми). Stage 3 переведена на непроверенное ультракороткое колено VRM (**`off_ms = 2 ms / 10 ms`**, по опыту `#567` `AD107GL.EFI`) через адаптивный `SoftBrownoutBracket` (`500..4000 us`, расширение `0..5000 us`, точность `~1.5 us` за 12 выстрелов, ранний выход при выжившем `GFW=0x03ff`).
+   - **Вынесенное тестируемое ядро ([`src/lib.rs`](../tools/ga104m-preos-diag/src/lib.rs)):** **6/6** хост-тестов проверяют `BOARD_GUARD`, несмежную карту `GPC1..5`, патчер `V3/DMAP SB19`, подвижный тепловой дрейф `+1.5 us/shot` + охлаждение `-55 us` в `GlitchServo` и разрешение `SoftBrownoutBracket`.

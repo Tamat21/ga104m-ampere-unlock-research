@@ -241,6 +241,57 @@ impl GlitchServo {
     }
 }
 
+/// Adaptive binary edge-finder for ultra-short `off_ms` (e.g. 2ms / 10ms) soft-brownout probes
+/// (units = 0.1 us). Brackets `[500..3600 us]` initially and auto-expands down to `0 us` or up to
+/// `5000 us` if the board's VRM/capacitor wakeup edge lies outside the initial window.
+/// Over 12 shots on `[500..3600 us]`, achieves `~1.5 us` resolution (finer than a `3-6 us` glitch window).
+#[derive(Clone, Copy, Debug)]
+pub struct SoftBrownoutBracket {
+    pub lo: u64,
+    pub hi: u64,
+    pub seen_nr: bool,
+    pub seen_alive: bool,
+}
+
+impl SoftBrownoutBracket {
+    pub fn new() -> Self {
+        Self {
+            lo: 5_000,  // 500.0 us
+            hi: 40_000, // 4000.0 us
+            seen_nr: false,
+            seen_alive: false,
+        }
+    }
+
+    pub fn next_delay(&self) -> u64 {
+        (self.lo + self.hi) / 2
+    }
+
+    pub fn record_no_return(&mut self, t_10: u64) {
+        self.seen_nr = true;
+        if t_10 > self.lo {
+            self.lo = t_10;
+        }
+        if !self.seen_alive && self.hi.saturating_sub(self.lo) <= 2_500 {
+            self.hi = core::cmp::min(50_000, self.hi + 10_000);
+        }
+    }
+
+    pub fn record_alive_miss(&mut self, t_10: u64) {
+        self.seen_alive = true;
+        if t_10 < self.hi {
+            self.hi = t_10;
+        }
+        if !self.seen_nr && self.hi.saturating_sub(self.lo) <= 2_500 {
+            self.lo = self.lo.saturating_sub(5_000);
+        }
+    }
+
+    pub fn converged(&self) -> bool {
+        self.seen_nr && self.seen_alive && self.hi.saturating_sub(self.lo) <= 15
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -345,5 +396,75 @@ mod tests {
 
         let (shots_nar, _) = simulate_servo(31_250, 30).expect("narrow hit");
         assert!(shots_nar <= 8, "narrow too slow: {} shots", shots_nar);
+    }
+
+    #[test]
+    fn test_glitch_servo_moving_thermal_ramp_and_cooldown() {
+        // Real v2.3.0 AORUS thermal ramp: edge drifts +1.5 us (+15) every shot while shooting
+        let mut s = GlitchServo::new(31_240);
+        let mut hit = None;
+        for shot in 1..=14 {
+            let edge = 31_400 + (shot as u64 - 1) * 15;
+            let t = s.next_delay(shot);
+            if t < edge {
+                s.record_no_return(t);
+            } else if t <= edge + 50 {
+                hit = Some(shot);
+                break;
+            } else {
+                s.record_alive_miss(t, 0x4555, 0x03ff);
+            }
+        }
+        assert!(hit.is_some(), "servo failed to catch +1.5 us/shot thermal ramp");
+
+        // Cooldown drop: hint from hot stage (3180 us), GPU cooled back to 3123 us
+        let mut s2 = GlitchServo::new(31_800);
+        let mut hit2 = None;
+        for shot in 1..=14 {
+            let t = s2.next_delay(shot);
+            if t < 31_220 {
+                s2.record_no_return(t);
+            } else if t <= 31_270 {
+                hit2 = Some(shot);
+                break;
+            } else {
+                s2.record_alive_miss(t, 0x4555, 0x03ff);
+            }
+        }
+        assert!(hit2.is_some(), "servo failed to catch -55 us cooldown drop");
+    }
+
+    #[test]
+    fn test_soft_brownout_bracket_resolution() {
+        // Verify 12-shot bracket resolves narrow 4.0 us windows across low (350us), mid (2403us),
+        // AORUS-30ms (3214us), and high (3800us) edges.
+        for &(edge, width) in &[
+            (3_500u64, 40u64),
+            (24_030, 40),
+            (32_140, 40),
+            (38_000, 40),
+        ] {
+            let mut b = SoftBrownoutBracket::new();
+            let mut hit = false;
+            for _ in 1..=14 {
+                let t = b.next_delay();
+                if t < edge {
+                    b.record_no_return(t);
+                } else if t <= edge + width {
+                    hit = true;
+                    break;
+                } else {
+                    b.record_alive_miss(t);
+                }
+                if b.converged() {
+                    break;
+                }
+            }
+            assert!(
+                hit || b.hi.saturating_sub(b.lo) <= 25,
+                "bracket failed for edge={} (lo={} hi={})",
+                edge, b.lo, b.hi
+            );
+        }
     }
 }

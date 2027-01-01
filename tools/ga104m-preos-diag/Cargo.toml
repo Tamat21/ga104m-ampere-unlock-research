@@ -1,6 +1,6 @@
 [package]
 name = "ga104m-preos-diag"
-version = "2.3.2"
+version = "2.3.3"
 edition = "2021"
 description = "Volatile pre-OS UEFI diagnostic, PCH GPIO glitch & GSP FWSEC-SB helper for NVIDIA GA104M (AORUS 17 XE4)"
 

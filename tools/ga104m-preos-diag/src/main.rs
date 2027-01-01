@@ -21,12 +21,13 @@ use uefi::runtime::{self, ResetType};
 use uefi::{cstr16, guid, println, system, Char16, Guid};
 use ga104m_preos_diag::{
     decode_v3_sig_index, is_floorsweep_tpc_reg, is_supported_aorus_pch_board,
-    patch_fwsec_dmem_dmap, GlitchServo, FUSE_ALL_PLMS, TPC_CP_OFFS, TPC_DEF_OFFS,
+    patch_fwsec_dmem_dmap, GlitchServo, SoftBrownoutBracket, FUSE_ALL_PLMS, TPC_CP_OFFS,
+    TPC_DEF_OFFS,
 };
 
 const ACPI2_GUID: Guid = guid!("8868e871-e4f1-11d3-bc22-0080c73c8881");
 
-const VERSION: &str = "2.3.2";
+const VERSION: &str = "2.3.3";
 const FUSE_BASE: u64 = 0x0082_0000;
 const FUSE_CTRL: u64 = FUSE_BASE + 0x00;
 const FUSE_ADDR: u64 = FUSE_BASE + 0x04;
@@ -2044,6 +2045,25 @@ fn dump_gfw_fmc_telemetry(out: &mut String, rb: &mut PciRootBridgeIo, b: u64, ta
         off += 4;
     }
     let _ = writeln!(out, "  [{}] TELEM_AON_SCRATCH(nz={}):{}", tag, aon_cnt, aon_nz);
+
+    // FWSEC 0x3aeb..0x3d63 & PRI ring execution-depth telemetry (read-only; cross-ref nv-uefi-unlocker#169)
+    let plm_d0 = rd32(rb, b, 0x0082_00D0);
+    let plm_dc = rd32(rb, b, 0x0082_00DC);
+    let se_m3 = rd32(rb, b, 0x0000_8E18);
+    let ppriv_cmd = rd32(rb, b, 0x0012_004C);
+    let ppriv_gpc = rd32(rb, b, 0x0012_0078);
+    let bsi_ovr0 = rd32(rb, b, 0x0011_82AC);
+    let bsi_ovr1 = rd32(rb, b, 0x0011_82B0);
+    let mut rtpc = [0u32; 6];
+    for g in 0usize..6usize {
+        rtpc[g] = rd32(rb, b, 0x0012_4054 + (g as u64) * 0x800);
+    }
+    let _ = writeln!(
+        out,
+        "  [{}] TELEM_PRI_RING: PLM_D0=0x{:08x} PLM_DC=0x{:08x} SE_M3=0x{:08x} BSI_OVR=0x{:08x}/0x{:08x} PPRIV_CMD=0x{:08x} ENUM_GPC=0x{:x} RING_TPC=[{:x},{:x},{:x},{:x},{:x},{:x}]",
+        tag, plm_d0, plm_dc, se_m3, bsi_ovr0, bsi_ovr1, ppriv_cmd, ppriv_gpc,
+        rtpc[0], rtpc[1], rtpc[2], rtpc[3], rtpc[4], rtpc[5]
+    );
 }
 
 /// Helper for GA102/GA104 Falcon DMA transfer (256-byte blocks from coherent 32-bit physical RAM).
@@ -2570,12 +2590,17 @@ fn launch_gsp_fwsec_direct(
     let wpr2_lo = rd32(rb, b, 0x001F_A824);
     let wpr2_hi = rd32(rb, b, 0x001F_A828);
     let g0_s = rd32(rb, b, 0x0082_0C38);
+    let plm_d0_post = rd32(rb, b, 0x0082_00D0);
+    let plm_dc_post = rd32(rb, b, 0x0082_00DC);
+    let se_m3_post = rd32(rb, b, 0x0000_8E18);
+    let ring_tpc0 = rd32(rb, b, 0x0012_4054);
+    let ring_tpc1 = rd32(rb, b, 0x0012_4854);
     let _ = wr32(rb, b, gsp_base + 0x1C0, (1u32 << 25) | ((dmem_base / 256) << 8));
     let post_dmem0 = rd32(rb, b, gsp_base + 0x1C4);
     let _ = writeln!(
         out,
-        "  [{}] GSP_FWSEC_POST (gfw_ok={} saw_run={} ms={}): GFW=0x{:04x} GFW_PLM=0x{:08x} FB=0x{:08x} BSI_FC=0x{:08x} WPR2=0x{:x}/0x{:x} CPUCTL=0x{:08x} DMACTL=0x{:08x} IRQ=0x{:08x} SCTL=0x{:08x} DBG=0x{:08x} MB0=0x{:08x} MB1=0x{:08x} EXCI=0x{:08x} DMEM0=0x{:08x} SCR[14/21/25/35]=0x{:08x}/0x{:08x}/0x{:08x}/0x{:08x} G0_STAT=0x{:x}",
-        tag, gfw_ok, saw_running, done_ms, gfw_end, gfw_plm, fb_end, bsi_fc, wpr2_lo, wpr2_hi, gctl_end, dmactl_end, irqstat_end, sctl_end, dbg_end, mb0_end, mb1_end, exci_end, post_dmem0, s14, s21, s25, s35, g0_s
+        "  [{}] GSP_FWSEC_POST (gfw_ok={} saw_run={} ms={}): GFW=0x{:04x} GFW_PLM=0x{:08x} FB=0x{:08x} BSI_FC=0x{:08x} WPR2=0x{:x}/0x{:x} CPUCTL=0x{:08x} DMACTL=0x{:08x} IRQ=0x{:08x} SCTL=0x{:08x} DBG=0x{:08x} MB0=0x{:08x} MB1=0x{:08x} EXCI=0x{:08x} DMEM0=0x{:08x} SCR[14/21/25/35]=0x{:08x}/0x{:08x}/0x{:08x}/0x{:08x} PLM_D0/DC=0x{:08x}/0x{:08x} SE_M3=0x{:08x} RTPC0/1=0x{:x}/0x{:x} G0_STAT=0x{:x}",
+        tag, gfw_ok, saw_running, done_ms, gfw_end, gfw_plm, fb_end, bsi_fc, wpr2_lo, wpr2_hi, gctl_end, dmactl_end, irqstat_end, sctl_end, dbg_end, mb0_end, mb1_end, exci_end, post_dmem0, s14, s21, s25, s35, plm_d0_post, plm_dc_post, se_m3_post, ring_tpc0, ring_tpc1, g0_s
     );
     if !gfw_ok {
         let mut scr_nz = String::new();
@@ -3607,8 +3632,10 @@ fn acquire_dsov0_shot(
     None
 }
 
-/// Fast bounded binary edge-finder for shorter off_ms (e.g. 100ms / 200ms) testing whether
-/// partial rail decay can reach DSOV=0 WITHOUT latching SCPM_MON=1 (SEC_MON == 0)!
+/// Fast bounded adaptive binary edge-finder for ultra-short `off_ms` (e.g. 2ms / 10ms) testing
+/// whether partial capacitor discharge at the VRM knee can reach DSOV=0 WITHOUT latching SCPM_MON=1!
+/// Uses `SoftBrownoutBracket` (500..3600 us, auto-expanding 0..5000 us, ~1.5 us resolution in 12 shots)
+/// and aborts early if shot 1 shows bulk caps kept GPU alive with zero POR (FUSEADDR unchanged).
 /// Returns Some(tag) if it lands on a DSOV=0 && SEC_MON==0 gold state (leaving GPU in that state).
 fn probe_soft_brownout_scpm0(
     out: &mut String,
@@ -3619,33 +3646,31 @@ fn probe_soft_brownout_scpm0(
     off_ms: u64,
     tag_prefix: &str,
 ) -> Option<String> {
-    let mut lo: u64 = 1_000;  // 100.0 us
-    let mut hi: u64 = 32_000; // 3200.0 us
+    let mut bracket = SoftBrownoutBracket::new();
     let _ = writeln!(
         out,
-        "\n  --- SOFT_BROWNOUT_PROBE [{} off_ms={}ms]: searching edge for DSOV=0 & SEC_MON==0 ---",
+        "\n  --- SOFT_BROWNOUT_PROBE [{} off_ms={}ms]: searching edge (500..3600us adaptive) for DSOV=0 & SEC_MON==0 ---",
         tag_prefix, off_ms
     );
-    for shot in 1u32..=9u32 {
-        let t_10 = if shot == 1 {
-            if off_ms <= 120 { 16_000 } else { 24_000 }
-        } else {
-            (lo + hi) / 2
-        };
+    for shot in 1u32..=12u32 {
+        let t_10 = bracket.next_delay();
         let lbl = format!("{}_S{:02}_{}.{}us", tag_prefix, shot, t_10 / 10, t_10 % 10);
         let res = run_power_cycle_step_precise(out, gpu, pch, bars, off_ms, t_10, 60, tsc_khz, &lbl);
         if res == PowerCycleOutcome::Aborted {
             return None;
         }
         if res == PowerCycleOutcome::NoReturn {
-            if t_10 > lo { lo = t_10; }
+            bracket.record_no_return(t_10);
             boot::stall(Duration::from_millis(150));
             let _ = run_power_cycle_step_precise(out, gpu, pch, bars, 300, 1_000_000, 0, 0, "SB_RECOVER");
             boot::stall(Duration::from_millis(60));
+            if bracket.converged() {
+                break;
+            }
             continue;
         }
-        let (mut dsov, mut crc, mut gfw, mut priv_sec, mut sec_mon, mut scpm_m, mut pod_m) =
-            (1u32, 0u32, 0u32, 1u32, 0u32, 0u32, 0u32);
+        let (mut dsov, mut crc, mut gfw, mut faddr, mut priv_sec, mut sec_mon, mut scpm_m, mut pod_m) =
+            (1u32, 0u32, 0u32, 0x23Fu32, 1u32, 0u32, 0u32, 0u32);
         if let Ok(mut rb) = unsafe {
             boot::open_protocol::<PciRootBridgeIo>(
                 OpenProtocolParams {
@@ -3661,6 +3686,7 @@ fn probe_soft_brownout_scpm0(
                 dsov = rd32(&mut rb, b, 0x0082_0084);
                 crc = rd32(&mut rb, b, FUSE_CRC);
                 gfw = rd32(&mut rb, b, 0x0011_8234);
+                faddr = rd32(&mut rb, b, FUSE_ADDR);
                 priv_sec = rd32(&mut rb, b, 0x0082_0434);
                 sec_mon = rd32(&mut rb, b, 0x0082_5800);
                 scpm_m = rd32(&mut rb, b, 0x0082_5898);
@@ -3670,8 +3696,8 @@ fn probe_soft_brownout_scpm0(
         }
         let _ = writeln!(
             out,
-            "  [{}] SOFT_OBS: DSOV={} PRIV={} CRC=0x{:04x} GFW=0x{:04x} SEC_MON=0x{:x} SCPM_M=0x{:x} POD_M=0x{:08x}",
-            lbl, dsov, priv_sec, crc, gfw, sec_mon, scpm_m, pod_m
+            "  [{}] SOFT_OBS: DSOV={} PRIV={} FADDR=0x{:03x} CRC=0x{:04x} GFW=0x{:04x} SEC_MON=0x{:x} SCPM_M=0x{:x} POD_M=0x{:08x}",
+            lbl, dsov, priv_sec, faddr, crc, gfw, sec_mon, scpm_m, pod_m
         );
         if dsov == 0 && sec_mon == 0 && scpm_m == 0 {
             let _ = writeln!(out, "  *** GOLD_DISCOVERY [{}]: DSOV=0 WITH SEC_MON=0 & SCPM_M=0! ***", lbl);
@@ -3682,8 +3708,15 @@ fn probe_soft_brownout_scpm0(
             let _ = writeln!(out, "  [{}] SOFT_DSOV0_WITH_SECMON=0x{:x} (edge found, stopping bracket)", lbl, sec_mon);
             return None;
         }
-        if t_10 < hi { hi = t_10; }
-        if hi.saturating_sub(lo) <= 20 {
+        // Note: run_power_cycle_step_precise resets FUSE_ADDR 0x101->0x23F if POR didn't happen,
+        // so check res == Normal && gfw == 0x03ff (cold BIOS GFW survived untouched => zero POR!)
+        if shot == 1 && res == PowerCycleOutcome::Normal && (gfw & 0xFF) == 0xFF && scpm_m == 0 {
+            let _ = writeln!(out, "  [{}] SOFT_NO_POR_CAPS_HELD (GFW=0x{:04x} survived -> skipping off_ms={}ms)", lbl, gfw, off_ms);
+            break;
+        }
+        bracket.record_alive_miss(t_10);
+        if bracket.converged() {
+            let _ = writeln!(out, "  [{}] SOFT_BRACKET_CONVERGED: lo={}.{}us hi={}.{}us (no DSOV=0)", lbl, bracket.lo / 10, bracket.lo % 10, bracket.hi / 10, bracket.hi % 10);
             break;
         }
         boot::stall(Duration::from_millis(50));
@@ -3733,6 +3766,7 @@ fn unlock_48sm_and_restore_fuses(
         let mut ok_cnt = 0u32;
         let mut tried_cnt = 0u32;
         let mut dbg_kept = 0u32;
+        let mut mismatch_cnt = 0u32;
         for &(off, cold_v) in cold_fuses {
             let cur_v = rd32(rb, b, off as u64);
             if cur_v == cold_v {
@@ -3756,8 +3790,16 @@ fn unlock_48sm_and_restore_fuses(
                 let _ = writeln!(out, "  [{}] SKIP_TPC_MIRROR 0x{:06x}", tag, off);
                 continue;
             }
-            if rd32(rb, b, off as u64) == cold_v {
+            let after_v = rd32(rb, b, off as u64);
+            if after_v == cold_v {
                 ok_cnt += 1;
+            } else if mismatch_cnt < 16 {
+                mismatch_cnt += 1;
+                let _ = writeln!(
+                    out,
+                    "  [{}] FUSE_MISMATCH 0x{:06x}: pre=0x{:08x} want=0x{:08x} post=0x{:08x}",
+                    tag, off, cur_v, cold_v, after_v
+                );
             }
         }
         let _ = writeln!(
@@ -3776,16 +3818,16 @@ fn unlock_48sm_and_restore_fuses(
     rdis_in_diff
 }
 
-/// Step 9 (v2.0.0): Full 6-Stage Hybrid Unlock Engine ([N] PRIMARY) + Zero-Code-43 Auto-Recovery!
+/// Step 9 (v2.3.3): 3-Stage Clean GSP FWSEC-DEBUG SB19 + Ultra-Short Soft-Brownout SCPM=0 Engine ([N] PRIMARY)
 /// Stops IMMEDIATELY on the first stage that achieves 48/48 SM + GFW_BOOT=0x03ff!
-///   Stage 1: PROD (41/41 fuses) + CLEAR SCPM/POD + SEC2 NVGI @ SPI 0x2000 + PRIV_SEC_EN=1
-///   Stage 2: DBG  (all non-DEBUG_DIS fuses, SEC2+GSP DBGMODE=1) + CLEAR SCPM/POD + IFR_OFF=0 + SEC2 NVGI @ SPI 0x0000 + PRIV_SEC_EN=1
-///   Stage 3: DBG  (all non-DEBUG_DIS fuses, E208=0x0001) + CLEAR SCPM/POD + SEC2 NVGI @ SPI 0x0000 + PRIV_SEC_EN=0 + FULL TELEMETRY
-///   Stage 4: HYBRID DIRECT GSP FALCON FWSEC-DEBUG (app=0x45 @ SPI 0x26E00, bypasses SEC2 NVGI, PIO + DMA auto-fallback!)
-///   Stage 5: HYBRID DIRECT GSP FALCON FWSEC-PROD  (app=0x85 @ SPI 0x35BAC, PROD 41/41 fuses + SCPM/POD clear + PRIV_SEC_EN=1!)
-///   Stage 6: PROD + SCPM_CTRL/POD_CTRL ONLY + SEC2 NVGI @ SPI 0x2000 + PRIV_SEC_EN=0 + RFRD @ SPI 0x5000 probe
-///   Fallback: If all 6 stages fail to boot GFW=0x03ff, saves full telemetry FIRST, then auto-recovers
-///             GPU cleanly to stock (GFW=0x03ff, FB=8192 MiB) so Windows NEVER sees Code 43!
+///   Stage 1: Clean single-shot FWSEC-DEBUG SB19 (SPI 0x26E00, PRIV=0, BME+SUBSYS+FBIF_TRANSCFG0, desc_off=0;
+///            only attempts raw desc_off=0x9200 fallback if S1A left PLM_D0/DC untouched at 0xffffffff).
+///   Stage 2: Clean single-shot FWSEC-DEBUG SB19 (SPI 0x26E00, PRIV=1 + all 14 COLD_BIOS PLMs).
+///   Stage 3: Ultra-short VRM-knee Soft-Brownout SCPM=0 discovery probe (`off_ms = 2ms & 10ms`, adaptive
+///            500..3600 us / 1.5 us bracket — avoids v1.0.0's proven 30..300ms dead band; auto-fires
+///            FWSEC-PROD SB19 immediately if DSOV=0 && SEC_MON==0 is found).
+///   Fallback: Saves full telemetry FIRST, then auto-recovers GPU cleanly to stock (GFW=0x03ff, FB=8192 MiB)
+///             so Windows NEVER sees Code 43!
 fn run_step9_v20_full_hybrid_engine(out: &mut String, gpu: &GpuFound, pch: &PchGpioInfo) -> bool {
     let _ = writeln!(
         out,
@@ -3793,7 +3835,7 @@ fn run_step9_v20_full_hybrid_engine(out: &mut String, gpu: &GpuFound, pch: &PchG
     );
     let _ = writeln!(
         out,
-        "--- SECTION W: STEP 9 v2.3.2 CLEAN FWSEC-DEBUG SB19 (BME+SUBSYS+TRANSCFG0+ALL_PLM) + SOFT-BROWNOUT SCPM=0 PROBE + ZERO-CODE-43 ---"
+        "--- SECTION W: STEP 9 v2.3.3 CLEAN FWSEC-DEBUG SB19 + PRI-RING TELEM + ULTRA-SHORT (2/10ms) SCPM=0 PROBE + ZERO-CODE-43 ---"
     );
     let _ = writeln!(
         out,
@@ -3802,7 +3844,7 @@ fn run_step9_v20_full_hybrid_engine(out: &mut String, gpu: &GpuFound, pch: &PchG
 
     let tsc_khz = calibrate_tsc_khz();
     let _ = writeln!(out, "  TSC_CALIB: {} ticks/ms (~{}.{} MHz)", tsc_khz, tsc_khz / 1000, (tsc_khz % 1000) / 100);
-    println!("  [v2.3.2 FWSEC-DEBUG SB19] Clean BME/SUBSYS/FBIF FWSEC-DEBUG + Soft-Brownout SCPM=0 Probe + Zero-Code-43");
+    println!("  [v2.3.3 FWSEC-DEBUG SB19] Clean FWSEC-DEBUG + PRI-Ring Telem + 2/10ms Soft-Brownout + Zero-Code-43");
 
     let (bars, cold_boot0, cold_pmc_en, cold_pmc_dev, cold_e218, cold_fuses, cold_plms) = {
         let mut rb = match unsafe {
@@ -3873,22 +3915,41 @@ fn run_step9_v20_full_hybrid_engine(out: &mut String, gpu: &GpuFound, pch: &PchG
                 let b = gpu.bar0;
                 let _ = wr32(&mut rb, b, 0x0000_E208, 0x0000_0000);
                 let rdis_diff = unlock_48sm_and_restore_fuses(out, &mut rb, b, &cold_fuses, true, true, "S1");
-                for &(cmd_ov, desc_off, seed_s25, lbl) in &[
-                    (0x19u32, 0x0000_0000u32, false, "S1A_DBG_P0_SB19"),
-                    (0x19u32, 0x0000_9200u32, true,  "S1B_DBG_P0_SB19_OFF92"),
-                ] {
-                    let _ = wr32(&mut rb, b, 0x0000_1464, if seed_s25 { 0x0014_0000 } else { 0 });
-                    if launch_gsp_fwsec_direct(
-                        out, &mut rb, gpu, 0x0002_6E00, cmd_ov, true, desc_off, cold_pmc_en, cold_pmc_dev, cold_e218,
-                        &cold_plms, false, false, false, false, lbl
-                    ) {
-                        let _ = wr32(&mut rb, b, 0x0082_0084, 1);
-                        if rdis_diff { let _ = wr32(&mut rb, b, 0x0082_1058, 1); }
-                        for &(po, pv) in &cold_plms { let _ = wr32(&mut rb, b, po, pv); }
-                        let _ = wr32(&mut rb, b, 0x0082_0164, 1);
-                        let _ = wr32(&mut rb, b, 0x0082_0434, 1);
-                        jackpot = true;
-                        break;
+                let _ = wr32(&mut rb, b, 0x0000_1464, 0);
+                if launch_gsp_fwsec_direct(
+                    out, &mut rb, gpu, 0x0002_6E00, 0x19, true, 0, cold_pmc_en, cold_pmc_dev, cold_e218,
+                    &cold_plms, false, false, false, false, "S1A_DBG_P0_SB19"
+                ) {
+                    let _ = wr32(&mut rb, b, 0x0082_0084, 1);
+                    if rdis_diff { let _ = wr32(&mut rb, b, 0x0082_1058, 1); }
+                    for &(po, pv) in &cold_plms { let _ = wr32(&mut rb, b, po, pv); }
+                    let _ = wr32(&mut rb, b, 0x0082_0164, 1);
+                    let _ = wr32(&mut rb, b, 0x0082_0434, 1);
+                    jackpot = true;
+                } else {
+                    // Check FWSEC 0x3aeb PLM re-lock signature (#169): if S1A mutated PLM_D0/DC,
+                    // skip dirty S1B so we don't contaminate telemetry on a partially-locked GPU!
+                    let d0_after_s1a = rd32(&mut rb, b, 0x0082_00D0);
+                    let dc_after_s1a = rd32(&mut rb, b, 0x0082_00DC);
+                    if d0_after_s1a != 0xFFFF_FFFF || dc_after_s1a != 0xFFFF_FFFF {
+                        let _ = writeln!(
+                            out,
+                            "  [S1] S1A_REACHED_FWSEC_3AEB: PLM_D0=0x{:08x} PLM_DC=0x{:08x} (skipping dirty S1B -> fresh shot for S2)",
+                            d0_after_s1a, dc_after_s1a
+                        );
+                    } else {
+                        let _ = wr32(&mut rb, b, 0x0000_1464, 0x0014_0000);
+                        if launch_gsp_fwsec_direct(
+                            out, &mut rb, gpu, 0x0002_6E00, 0x19, true, 0x0000_9200, cold_pmc_en, cold_pmc_dev, cold_e218,
+                            &cold_plms, false, false, false, false, "S1B_DBG_P0_SB19_OFF92"
+                        ) {
+                            let _ = wr32(&mut rb, b, 0x0082_0084, 1);
+                            if rdis_diff { let _ = wr32(&mut rb, b, 0x0082_1058, 1); }
+                            for &(po, pv) in &cold_plms { let _ = wr32(&mut rb, b, po, pv); }
+                            let _ = wr32(&mut rb, b, 0x0082_0164, 1);
+                            let _ = wr32(&mut rb, b, 0x0082_0434, 1);
+                            jackpot = true;
+                        }
                     }
                 }
                 if !jackpot {
@@ -3934,12 +3995,13 @@ fn run_step9_v20_full_hybrid_engine(out: &mut String, gpu: &GpuFound, pch: &PchG
         }
     }
 
-    // ===== STAGE 3: SOFT-BROWNOUT SCPM=0 DISCOVERY PROBE (off_ms = 100ms & 200ms) =====
-    // Only runs if Stages 1-2 did not hit jackpot; if ANY shot hits DSOV=0 && SEC_MON==0,
-    // immediately restores 100% PROD fuses (48 SM) and fires FWSEC-PROD SB19 on the spot!
+    // ===== STAGE 3: ULTRA-SHORT VRM-KNEE SOFT-BROWNOUT SCPM=0 PROBE (off_ms = 2ms & 10ms) =====
+    // v1.0.0 already proved 30ms/80ms/300ms trip SCPM_M=1 at 3191..3215us without DSOV=0; test the
+    // untested ultra-short capacitor knee (2ms & 10ms, adaptive 500..3600us bracket). If ANY shot
+    // hits DSOV=0 && SEC_MON==0, immediately restore PROD fuses (48 SM) and fire FWSEC-PROD SB19!
     if !jackpot {
-        println!("  [STAGE 3/3] Soft-Brownout SCPM=0 Probe (off_ms = 100ms, 200ms)...");
-        for &(sb_off_ms, sb_tag) in &[(100u64, "S3_OFF100"), (200u64, "S3_OFF200")] {
+        println!("  [STAGE 3/3] Ultra-Short Soft-Brownout SCPM=0 Probe (off_ms = 2ms, 10ms)...");
+        for &(sb_off_ms, sb_tag) in &[(2u64, "S3_OFF2"), (10u64, "S3_OFF10")] {
             if let Some(gold_tag) = probe_soft_brownout_scpm0(out, gpu, pch, &bars, tsc_khz, sb_off_ms, sb_tag) {
                 last_tag = gold_tag;
                 if let Ok(mut rb) = unsafe {
@@ -4022,7 +4084,7 @@ fn run_step9_v20_full_hybrid_engine(out: &mut String, gpu: &GpuFound, pch: &PchG
 
     let gfw_done = !is_badf(gfw_final) && (gfw_final & 0xFF) == 0xFF;
 
-    // ANTI-CODE-43 GUARD: If none of the 6 stages achieved BOTH 48/48 SM + GFW_BOOT=0x03ff,
+    // ANTI-CODE-43 GUARD: If none of the 3 stages achieved BOTH 48/48 SM + GFW_BOOT=0x03ff,
     // save full telemetry FIRST, then automatically recover the GPU to a 100% clean stock GFW=0x03ff
     // state so booting Windows NEVER hits NVIDIA Code 43!
     if !(all_gpc_48sm && gfw_done) {
@@ -5843,7 +5905,7 @@ fn main() -> Status {
             println!("  [P] Step 1  Pure PERST# pulse (50ms on P1RE 0xFD6D0920; power UNTOUCHED)");
         }
         if pch.board_verified && pch.p1pe_unlocked && pch.p1re_unlocked && !gpus.is_empty() {
-            println!("  [N] *** RECOMMENDED v2.3.2: CLEAN FWSEC-DEBUG SB19 (BME+SUBSYS+TRANSCFG0) + SOFT-BROWNOUT SCPM=0 PROBE + ZERO-CODE-43 ***");
+            println!("  [N] *** RECOMMENDED v2.3.3: CLEAN FWSEC-DEBUG SB19 + PRI-RING TELEM + 2/10ms SCPM=0 PROBE + ZERO-CODE-43 ***");
             println!("  [M] Legacy v1.3: Single-shot Full NV_FUSE Restore + NV_PROM IFR");
             println!("  [I] Legacy v1.2: 48/48 SM + SEC2 IFR (no full fuse diff/restore)");
             println!("  [J] Legacy v1.2: 48/48 SM + PRIV_SEC_EN=1 + SEC2 IFR");
@@ -5909,45 +5971,54 @@ fn main() -> Status {
     let mut sm48_handoff_ready = false;
     let mut reboot_warned = false;
 
+    let pch_perst_ok = pch_info
+        .as_ref()
+        .map(|p| p.board_verified && p.p1re_unlocked)
+        .unwrap_or(false);
+    let pch_pwr_ok = pch_info
+        .as_ref()
+        .map(|p| p.board_verified && p.p1pe_unlocked && p.p1re_unlocked)
+        .unwrap_or(false);
+
     loop {
         match wait_key() {
-            Some(Key::Printable(c)) if (c == key_n_lo || c == key_n_hi) && !gpus.is_empty() => {
+            Some(Key::Printable(c)) if (c == key_n_lo || c == key_n_hi) && pch_pwr_ok && !gpus.is_empty() => {
                 if let Some(ref pch) = pch_info {
                     sm48_handoff_ready = run_step9_v20_full_hybrid_engine(&mut report, &gpus[0], pch);
                     reboot_warned = false;
                 }
             }
-            Some(Key::Printable(c)) if (c == key_m_lo || c == key_m_hi) && !gpus.is_empty() => {
+            Some(Key::Printable(c)) if (c == key_m_lo || c == key_m_hi) && pch_pwr_ok && !gpus.is_empty() => {
                 if let Some(ref pch) = pch_info {
                     sm48_handoff_ready = run_step7_unlock_sm48_handoff(&mut report, &gpus[0], pch, HandoffMode::FullFuseRestoreIfr);
                     reboot_warned = false;
                 }
             }
-            Some(Key::Printable(c)) if (c == key_i_lo || c == key_i_hi) && !gpus.is_empty() => {
+            Some(Key::Printable(c)) if (c == key_i_lo || c == key_i_hi) && pch_pwr_ok && !gpus.is_empty() => {
                 if let Some(ref pch) = pch_info {
                     sm48_handoff_ready = run_step7_unlock_sm48_handoff(&mut report, &gpus[0], pch, HandoffMode::UnlockThenIfr);
                     reboot_warned = false;
                 }
             }
-            Some(Key::Printable(c)) if (c == key_j_lo || c == key_j_hi) && !gpus.is_empty() => {
+            Some(Key::Printable(c)) if (c == key_j_lo || c == key_j_hi) && pch_pwr_ok && !gpus.is_empty() => {
                 if let Some(ref pch) = pch_info {
                     sm48_handoff_ready = run_step7_unlock_sm48_handoff(&mut report, &gpus[0], pch, HandoffMode::UnlockPrivSecIfr);
                     reboot_warned = false;
                 }
             }
-            Some(Key::Printable(c)) if (c == key_k_lo || c == key_k_hi) && !gpus.is_empty() => {
+            Some(Key::Printable(c)) if (c == key_k_lo || c == key_k_hi) && pch_pwr_ok && !gpus.is_empty() => {
                 if let Some(ref pch) = pch_info {
                     sm48_handoff_ready = run_step8_gfw_revival_lab(&mut report, &gpus[0], pch);
                     reboot_warned = false;
                 }
             }
-            Some(Key::Printable(c)) if (c == key_w_lo || c == key_w_hi) && !gpus.is_empty() => {
+            Some(Key::Printable(c)) if (c == key_w_lo || c == key_w_hi) && pch_pwr_ok && !gpus.is_empty() => {
                 if let Some(ref pch) = pch_info {
                     sm48_handoff_ready = run_step7_unlock_sm48_handoff(&mut report, &gpus[0], pch, HandoffMode::RawUnlock);
                     reboot_warned = false;
                 }
             }
-            Some(Key::Printable(c)) if (c == key_v_lo || c == key_v_hi) && !gpus.is_empty() => {
+            Some(Key::Printable(c)) if (c == key_v_lo || c == key_v_hi) && pch_pwr_ok && !gpus.is_empty() => {
                 if let Some(ref pch) = pch_info {
                     sm48_handoff_ready = run_step7_unlock_sm48_handoff(&mut report, &gpus[0], pch, HandoffMode::PrivSecThenRaw);
                     reboot_warned = false;
@@ -5963,7 +6034,7 @@ fn main() -> Status {
                 }
                 println!("Done! Press [A] for Step 5, [R] to reboot, or [Enter/Esc] to exit.");
             }
-            Some(Key::Printable(c)) if (c == key_p_lo || c == key_p_hi) && !perst_done && !gpus.is_empty() => {
+            Some(Key::Printable(c)) if (c == key_p_lo || c == key_p_hi) && pch_perst_ok && !perst_done && !gpus.is_empty() => {
                 if let Some(ref pch) = pch_info {
                     test_pure_perst_pulse(&mut report, &gpus[0], pch);
                     perst_done = true;
@@ -5974,31 +6045,31 @@ fn main() -> Status {
                     println!("Done! Press [A] for Step 5, [R] to reboot, or [Enter/Esc] to exit.");
                 }
             }
-            Some(Key::Printable(c)) if (c == key_a_lo || c == key_a_hi) && !gpus.is_empty() => {
+            Some(Key::Printable(c)) if (c == key_a_lo || c == key_a_hi) && pch_pwr_ok && !gpus.is_empty() => {
                 if let Some(ref pch) = pch_info {
                     run_step6_rdtsc_multi_off_sniper(&mut report, &gpus[0], pch);
                     println!("Step 6 RDTSC Sniper finished & saved to \\ga104m_preos_dump.txt! Press [R] to cold reboot.");
                 }
             }
-            Some(Key::Printable(c)) if (c == key_h_lo || c == key_h_hi) && !gpus.is_empty() => {
+            Some(Key::Printable(c)) if (c == key_h_lo || c == key_h_hi) && pch_pwr_ok && !gpus.is_empty() => {
                 if let Some(ref pch) = pch_info {
                     run_step5_adaptive_dsov_hunter(&mut report, &gpus[0], pch);
                     println!("Step 5 Hunter finished & saved to \\ga104m_preos_dump.txt! Press [R] to cold reboot.");
                 }
             }
-            Some(Key::Printable(c)) if (c == key_s_lo || c == key_s_hi) && !gpus.is_empty() => {
+            Some(Key::Printable(c)) if (c == key_s_lo || c == key_s_hi) && pch_pwr_ok && !gpus.is_empty() => {
                 if let Some(ref pch) = pch_info {
                     gw_best = run_step4_golden_window_scan(&mut report, &gpus[0], pch);
                     println!("Step 4A done! Press [U] for live 48SM test, or [R] to cold reboot.");
                 }
             }
-            Some(Key::Printable(c)) if (c == key_u_lo || c == key_u_hi) && !gpus.is_empty() => {
+            Some(Key::Printable(c)) if (c == key_u_lo || c == key_u_hi) && pch_pwr_ok && !gpus.is_empty() => {
                 if let Some(ref pch) = pch_info {
                     run_step4_volatile_sm48_proof(&mut report, &gpus[0], pch, gw_best);
                     println!("Step 4B finished & saved! Press [R] to cold reboot.");
                 }
             }
-            Some(Key::Printable(c)) if (c == key_g_lo || c == key_g_hi) && !prefwsec_done && !gpus.is_empty() => {
+            Some(Key::Printable(c)) if (c == key_g_lo || c == key_g_hi) && pch_pwr_ok && !prefwsec_done && !gpus.is_empty() => {
                 if let Some(ref pch) = pch_info {
                     if run_prefwsec_plm_audit(&mut report, &gpus[0], pch) {
                         prefwsec_done = true;
@@ -6007,14 +6078,14 @@ fn main() -> Status {
                     println!("Step 3A done! Press [A] for Step 4, or [R] to cold reboot.");
                 }
             }
-            Some(Key::Printable(c)) if (c == key_z_lo || c == key_z_hi) && !zoom_done && !gpus.is_empty() => {
+            Some(Key::Printable(c)) if (c == key_z_lo || c == key_z_hi) && pch_pwr_ok && !zoom_done && !gpus.is_empty() => {
                 if let Some(ref pch) = pch_info {
                     run_step3_decoupled_us_zoom(&mut report, &gpus[0], pch);
                     zoom_done = true;
                     println!("Step 3B zoom finished & saved! Press [R] to cold reboot.");
                 }
             }
-            Some(Key::Printable(c)) if (c == key_c_lo || c == key_c_hi) && !gpus.is_empty() => {
+            Some(Key::Printable(c)) if (c == key_c_lo || c == key_c_hi) && pch_pwr_ok && !gpus.is_empty() => {
                 if let Some(ref pch) = pch_info {
                     let res = run_step2_control(&mut report, &gpus[0], pch);
                     if res == PowerCycleOutcome::Normal {
@@ -6027,7 +6098,7 @@ fn main() -> Status {
                     }
                 }
             }
-            Some(Key::Printable(c)) if (c == key_e_lo || c == key_e_hi) && !sweep_done && !gpus.is_empty() => {
+            Some(Key::Printable(c)) if (c == key_e_lo || c == key_e_hi) && pch_pwr_ok && !sweep_done && !gpus.is_empty() => {
                 if let Some(ref pch) = pch_info {
                     run_step2_early_perst_sweep(&mut report, &gpus[0], pch, ctrl_passed);
                     sweep_done = true;
