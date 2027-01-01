@@ -73,6 +73,17 @@ Captured before Windows / `nvlddmkm.sys` boots (`0` GPU writes for Sections A–
 
 ---
 
+## 3b. GA104M Laptop PCH GPIO Board-Specificity Matrix (Community-Verified)
+
+| Laptop / Board | Intel Gen / Chipset | GPU (`PCI ID`) | dGPU `PWR_EN` / `PERST#` Path | Polarity & Pad-Lock Status | Pure-SW Glitch Viability | Source |
+|---|---|---|---|---|---|---|
+| **GIGABYTE AORUS 17 XE4** (`GA-RX7PXE4`, BIOS `FB0E`) | 12th-gen Alder Lake-P | `RTX 3070 Ti Laptop` (`10de:24a0`, `46/48 SM`) | Direct PCH GPIO MMIO (`P1PE 0xFD6D0900`, `P1RE 0xFD6D0920`) | Active-low (`P1PP=0`, `P1RP=0`), `PADCFG_LOCK_TX = 0` (unlocked) | **PROVED** (`DSOV=0 -> 48/48 SM`, shot-1 hits) | This repo (`@Tamat21`) |
+| **GIGABYTE AERO 15 Studio XC** (BIOS `HFB10`) | 10th-gen Comet Lake (`HM470`) | `RTX 3070 Laptop` (`10de:24dd`) | Direct PCH GPIO MMIO (`PWG0`/`HRG0` via `PGON`/`GPPR`/`SGPO` -> `\_SB.SGOV`, zero EC calls) | Active-low (`PWA0=0`, `HRA0=0`), `PADCFG_LOCK_TX = 0` (unlocked) | **Prime Candidate #2** (read-only verified, untested) | [`#505`](https://github.com/physicsdolphin/nv-uefi-unlocker/issues/505) (`@Algis123-prog`) |
+| **Intel NUC X15** (`LAPKC71F`, ACPI `NUCxi7A5`) | 11th-gen Tiger Lake-H | `RTX 3070 Laptop` (`10de:249d`, `40/48 SM`) | Direct PCH GPIO MMIO (`0xFD6E09D0` / `0xFD6A06D0`; only GC6/RTD3 uses `EC0`) | **Inverted `PWR_EN` (`PWA1=1` active-high!)**, `HRA1=0`; lock state unverified / gated | **Blocked / unsafe until lock verified** (Tensor unlock +75% works) | [Issue `#2`](https://github.com/Tamat21/ga104m-ampere-unlock-research/issues/2) (`@tangchi-coder`) |
+| **ASUS ProArt Studiobook H7600ZW** | 12th-gen Alder Lake-H | `RTX 3070 Ti Laptop` (`10de:24a0`) | **EC-mediated** (PCH GPIO toggle does not physically reset GPU; `FUSEADDR=0x101` unchanged) | Pads writable, but disconnected from physical dGPU rail/reset | **Not viable via PCH GPIO** | [`#479`](https://github.com/physicsdolphin/nv-uefi-unlocker/pull/479) (`@OrbisElegy`) |
+
+---
+
 ## 4. Repository Contents
 
 ### Reports
