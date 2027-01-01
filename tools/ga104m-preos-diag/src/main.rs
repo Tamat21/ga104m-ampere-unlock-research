@@ -19,10 +19,14 @@ use uefi::proto::pci::root_bridge::PciRootBridgeIo;
 use uefi::proto::pci::PciIoAddress;
 use uefi::runtime::{self, ResetType};
 use uefi::{cstr16, guid, println, system, Char16, Guid};
+use ga104m_preos_diag::{
+    decode_v3_sig_index, is_floorsweep_tpc_reg, is_supported_aorus_pch_board,
+    patch_fwsec_dmem_dmap, GlitchServo, FUSE_ALL_PLMS, TPC_CP_OFFS, TPC_DEF_OFFS,
+};
 
 const ACPI2_GUID: Guid = guid!("8868e871-e4f1-11d3-bc22-0080c73c8881");
 
-const VERSION: &str = "2.3.1";
+const VERSION: &str = "2.3.2";
 const FUSE_BASE: u64 = 0x0082_0000;
 const FUSE_CTRL: u64 = FUSE_BASE + 0x00;
 const FUSE_ADDR: u64 = FUSE_BASE + 0x04;
@@ -95,7 +99,8 @@ fn enable_mse_temp(
 }
 
 fn restore_mse_temp(out: &mut String, rb: &mut PciRootBridgeIo, gpu: &GpuFound, orig_cmd: u16) {
-    if (orig_cmd & 0x0002) == 0 {
+    let cur = (rd_pci32(rb, gpu.bus, gpu.dev, gpu.fun, 0x04).unwrap_or(0) & 0xFFFF) as u16;
+    if cur != orig_cmd {
         let ok = wr_pci16(rb, gpu.bus, gpu.dev, gpu.fun, 0x04, orig_cmd);
         let after = (rd_pci32(rb, gpu.bus, gpu.dev, gpu.fun, 0x04).unwrap_or(0) & 0xFFFF) as u16;
         let _ = writeln!(
@@ -106,12 +111,87 @@ fn restore_mse_temp(out: &mut String, rb: &mut PciRootBridgeIo, gpu: &GpuFound, 
     }
 }
 
+/// Enables BOTH MSE (0x0002) and BME (0x0004) for active Falcon/FWSEC execution so
+/// GPU DMA/FBIF transactions are never blocked by PCI Bus Master Enable = 0.
+fn enable_mse_bme_temp(
+    out: &mut String,
+    rb: &mut PciRootBridgeIo,
+    gpu: &GpuFound,
+) -> Option<u16> {
+    let orig_cmd = (rd_pci32(rb, gpu.bus, gpu.dev, gpu.fun, 0x04).unwrap_or(0) & 0xFFFF) as u16;
+    if (orig_cmd & 0x0006) == 0x0006 {
+        return Some(orig_cmd);
+    }
+    let pmcsr = rd_pci32(rb, gpu.bus, gpu.dev, gpu.fun, 0x64).unwrap_or(0xFFFF_FFFF);
+    if (pmcsr & 0x3) != 0 {
+        let _ = writeln!(out, "  ABORT MSE+BME: PMCSR=0x{:08x} (GPU not in D0)", pmcsr);
+        return None;
+    }
+    if !wr_pci16(rb, gpu.bus, gpu.dev, gpu.fun, 0x04, orig_cmd | 0x0006) {
+        let _ = writeln!(out, "  ABORT MSE+BME: failed to write PCI CMD |= 0x0006");
+        return None;
+    }
+    let now_cmd = (rd_pci32(rb, gpu.bus, gpu.dev, gpu.fun, 0x04).unwrap_or(0) & 0xFFFF) as u16;
+    if (now_cmd & 0x0006) != 0x0006 {
+        let _ = writeln!(out, "  ABORT MSE+BME: PCI CMD did not latch (reads 0x{:04x})", now_cmd);
+        return None;
+    }
+    let _ = writeln!(
+        out,
+        "  MSE_BME_TEMP: enabled PCI CMD 0x{:04x} -> 0x{:04x} (will restore)",
+        orig_cmd, now_cmd
+    );
+    Some(orig_cmd)
+}
+
 struct PchGpioInfo {
     sbrg: u64,
     p1pe_unlocked: bool,
     p1re_unlocked: bool,
+    board_verified: bool,
     p1pe_dw0: u32,
     p1re_dw0: u32,
+}
+
+fn find_pcie_ext_cap(rb: &mut PciRootBridgeIo, bus: u8, dev: u8, fun: u8, want_id: u16) -> Option<u32> {
+    let mut off = 0x100u32;
+    for _ in 0..64 {
+        if off < 0x100 || off >= 0x1000 || (off & 3) != 0 {
+            break;
+        }
+        let hdr = rd_pci32(rb, bus, dev, fun, off)?;
+        if hdr == 0 || hdr == 0xFFFF_FFFF {
+            break;
+        }
+        let cap_id = (hdr & 0xFFFF) as u16;
+        if cap_id == want_id {
+            return Some(off);
+        }
+        let next = (hdr >> 20) & 0xFFC;
+        if next == 0 || next == off {
+            break;
+        }
+        off = next;
+    }
+    None
+}
+
+/// Locates the PCIe Resizable BAR Control register for BAR1 dynamically via Extended Cap 0x0015.
+/// Falls back to 0xBC0 only if BAR1 entry is not advertised explicitly.
+fn find_rebar_bar1_ctl(rb: &mut PciRootBridgeIo, bus: u8, dev: u8, fun: u8) -> u32 {
+    if let Some(base) = find_pcie_ext_cap(rb, bus, dev, fun, 0x0015) {
+        let ctl0 = rd_pci32(rb, bus, dev, fun, base + 0x08).unwrap_or(0);
+        let num_bars = ((ctl0 >> 5) & 7).clamp(1, 6);
+        for idx in 0..num_bars {
+            let ctl_reg = base + 0x08 + idx * 8;
+            let ctl = rd_pci32(rb, bus, dev, fun, ctl_reg).unwrap_or(0);
+            if (ctl & 7) == 1 {
+                return ctl_reg;
+            }
+        }
+        return base + 0x10;
+    }
+    0xBC0
 }
 
 fn find_pcie_cap(rb: &mut PciRootBridgeIo, bus: u8, dev: u8, fun: u8) -> Option<u8> {
@@ -179,8 +259,8 @@ fn test_pure_perst_pulse(out: &mut String, gpu: &GpuFound, pch: &PchGpioInfo) {
         out,
         "\n--- SECTION L: STEP 1 PURE PERST# PULSE TEST (P1RE 0xFD6D0920 ONLY, POWER UNTOUCHED) ---"
     );
-    if !pch.p1re_unlocked || pch.sbrg != 0xFD00_0000 {
-        let _ = writeln!(out, "  ABORT: P1RE not unlocked or unexpected SBRG.");
+    if !pch.board_verified || !pch.p1re_unlocked || pch.sbrg != 0xFD00_0000 {
+        let _ = writeln!(out, "  ABORT: unsupported board or P1RE locked (refusing PCH GPIO write).");
         return;
     }
     if (pch.p1re_dw0 & 1) != 1 || ((pch.p1re_dw0 >> 8) & 1) != 0 || ((pch.p1re_dw0 >> 10) & 7) != 0 {
@@ -235,7 +315,8 @@ fn test_pure_perst_pulse(out: &mut String, gpu: &GpuFound, pch: &PchGpioInfo) {
     let saved_bar1_hi = rd_pci32(&mut rb, gpu.bus, gpu.dev, gpu.fun, 0x18).unwrap_or(0);
     let saved_bar3_lo = rd_pci32(&mut rb, gpu.bus, gpu.dev, gpu.fun, 0x1C).unwrap_or(0);
     let saved_bar3_hi = rd_pci32(&mut rb, gpu.bus, gpu.dev, gpu.fun, 0x20).unwrap_or(0);
-    let saved_rebar_ctl = rd_pci32(&mut rb, gpu.bus, gpu.dev, gpu.fun, 0xBC0).unwrap_or(0);
+    let rebar_ctl_reg = find_rebar_bar1_ctl(&mut rb, gpu.bus, gpu.dev, gpu.fun);
+    let saved_rebar_ctl = rd_pci32(&mut rb, gpu.bus, gpu.dev, gpu.fun, rebar_ctl_reg).unwrap_or(0);
 
     // 2. Plant non-destructive sentinel FUSEADDR = 0x101 (proves POR FUSE_SENSE re-runs!)
     let mut sentinel_ok = false;
@@ -370,7 +451,7 @@ fn test_pure_perst_pulse(out: &mut String, gpu: &GpuFound, pch: &PchGpioInfo) {
     boot::stall(Duration::from_millis(30));
     let bar0_post_raw = rd_pci32(&mut rb, gpu.bus, gpu.dev, gpu.fun, 0x10).unwrap_or(0);
     if saved_rebar_ctl != 0 && saved_rebar_ctl != 0xFFFF_FFFF {
-        let _ = wr_pci32(&mut rb, gpu.bus, gpu.dev, gpu.fun, 0xBC0, saved_rebar_ctl);
+        let _ = wr_pci32(&mut rb, gpu.bus, gpu.dev, gpu.fun, rebar_ctl_reg, saved_rebar_ctl);
     }
     let _ = wr_pci32(&mut rb, gpu.bus, gpu.dev, gpu.fun, 0x10, saved_bar0);
     let _ = wr_pci32(&mut rb, gpu.bus, gpu.dev, gpu.fun, 0x14, saved_bar1_lo);
@@ -428,6 +509,7 @@ struct SavedGpuBars {
     subsys: u32,
     rom_bar: u32,
     int_line_pin: u16,
+    rebar_ctl_reg: u32,
     rebar_ctl: u32,
     pcie_cap: Option<u8>,
     devctl: u16,
@@ -453,6 +535,7 @@ fn capture_gpu_bars(rb: &mut PciRootBridgeIo, gpu: &GpuFound) -> SavedGpuBars {
     } else {
         (0, 0, 0)
     };
+    let rebar_ctl_reg = find_rebar_bar1_ctl(rb, gpu.bus, gpu.dev, gpu.fun);
     SavedGpuBars {
         cmd: (rd_pci32(rb, gpu.bus, gpu.dev, gpu.fun, 0x04).unwrap_or(0) & 0xFFFF) as u16,
         cache_lat: (rd_pci32(rb, gpu.bus, gpu.dev, gpu.fun, 0x0C).unwrap_or(0) & 0xFFFF) as u16,
@@ -465,7 +548,8 @@ fn capture_gpu_bars(rb: &mut PciRootBridgeIo, gpu: &GpuFound) -> SavedGpuBars {
         subsys: rd_pci32(rb, gpu.bus, gpu.dev, gpu.fun, 0x2C).unwrap_or(gpu.subsys),
         rom_bar: rd_pci32(rb, gpu.bus, gpu.dev, gpu.fun, 0x30).unwrap_or(0),
         int_line_pin: (rd_pci32(rb, gpu.bus, gpu.dev, gpu.fun, 0x3C).unwrap_or(0) & 0xFFFF) as u16,
-        rebar_ctl: rd_pci32(rb, gpu.bus, gpu.dev, gpu.fun, 0xBC0).unwrap_or(0),
+        rebar_ctl_reg,
+        rebar_ctl: rd_pci32(rb, gpu.bus, gpu.dev, gpu.fun, rebar_ctl_reg).unwrap_or(0),
         pcie_cap,
         devctl,
         lnkctl,
@@ -488,7 +572,7 @@ fn restore_gpu_pci_full(
 
     // 2. ReBAR control MUST precede BAR1 programming
     if bars.rebar_ctl != 0 && bars.rebar_ctl != 0xFFFF_FFFF {
-        let _ = wr_pci32(rb, gpu.bus, gpu.dev, gpu.fun, 0xBC0, bars.rebar_ctl);
+        let _ = wr_pci32(rb, gpu.bus, gpu.dev, gpu.fun, bars.rebar_ctl_reg, bars.rebar_ctl);
     }
     let _ = wr_pci32(rb, gpu.bus, gpu.dev, gpu.fun, 0x10, bars.bar0);
     let _ = wr_pci32(rb, gpu.bus, gpu.dev, gpu.fun, 0x14, bars.bar1_lo);
@@ -570,7 +654,7 @@ fn restore_gpu_pci_full(
     let b3l = rd_pci32(rb, gpu.bus, gpu.dev, gpu.fun, 0x1C).unwrap_or(0);
     let b3h = rd_pci32(rb, gpu.bus, gpu.dev, gpu.fun, 0x20).unwrap_or(0);
     let pmcsr = rd_pci32(rb, gpu.bus, gpu.dev, gpu.fun, 0x64).unwrap_or(0);
-    let rebar = rd_pci32(rb, gpu.bus, gpu.dev, gpu.fun, 0xBC0).unwrap_or(0);
+    let rebar = rd_pci32(rb, gpu.bus, gpu.dev, gpu.fun, bars.rebar_ctl_reg).unwrap_or(0);
     let (dc_now, lc_now, lc2_now) = if let Some(cap) = bars.pcie_cap {
         (
             rd_pci32(rb, gpu.bus, gpu.dev, gpu.fun, (cap as u32) + 0x08).unwrap_or(0),
@@ -667,8 +751,8 @@ fn run_power_cycle_step_precise(
     tsc_khz: u64,
     label: &str,
 ) -> PowerCycleOutcome {
-    if !pch.p1pe_unlocked || !pch.p1re_unlocked || pch.sbrg != 0xFD00_0000 {
-        let _ = writeln!(out, "  [{}] ABORT: P1PE/P1RE locked or unexpected SBRG.", label);
+    if !pch.board_verified || !pch.p1pe_unlocked || !pch.p1re_unlocked || pch.sbrg != 0xFD00_0000 {
+        let _ = writeln!(out, "  [{}] ABORT: unsupported board, locked P1PE/P1RE, or unexpected SBRG.", label);
         return PowerCycleOutcome::Aborted;
     }
 
@@ -896,7 +980,7 @@ fn run_power_cycle_step_precise(
     boot::stall(Duration::from_millis(40));
     let bar0_raw = rd_pci32(&mut rb, gpu.bus, gpu.dev, gpu.fun, 0x10).unwrap_or(0);
     if bars.rebar_ctl != 0 && bars.rebar_ctl != 0xFFFF_FFFF {
-        let _ = wr_pci32(&mut rb, gpu.bus, gpu.dev, gpu.fun, 0xBC0, bars.rebar_ctl);
+        let _ = wr_pci32(&mut rb, gpu.bus, gpu.dev, gpu.fun, bars.rebar_ctl_reg, bars.rebar_ctl);
     }
     let _ = wr_pci32(&mut rb, gpu.bus, gpu.dev, gpu.fun, 0x10, bars.bar0);
     let _ = wr_pci32(&mut rb, gpu.bus, gpu.dev, gpu.fun, 0x14, bars.bar1_lo);
@@ -1580,7 +1664,7 @@ fn test_pcie_flr_revival(out: &mut String, gpu: &GpuFound, bars: &SavedGpuBars, 
 
     // Restore ReBAR & BARs after FLR
     if bars.rebar_ctl != 0 && bars.rebar_ctl != 0xFFFF_FFFF {
-        let _ = wr_pci32(&mut rb, gpu.bus, gpu.dev, gpu.fun, 0xBC0, bars.rebar_ctl);
+        let _ = wr_pci32(&mut rb, gpu.bus, gpu.dev, gpu.fun, bars.rebar_ctl_reg, bars.rebar_ctl);
     }
     let _ = wr_pci32(&mut rb, gpu.bus, gpu.dev, gpu.fun, 0x10, bars.bar0);
     let _ = wr_pci32(&mut rb, gpu.bus, gpu.dev, gpu.fun, 0x14, bars.bar1_lo);
@@ -1631,10 +1715,14 @@ enum HandoffMode {
 fn snapshot_cold_nv_fuse_full(rb: &mut PciRootBridgeIo, bar0: u64) -> (Vec<(u32, u32)>, Vec<u32>) {
     let mut snap = Vec::with_capacity(1300);
     let mut hidden_badf = Vec::with_capacity(256);
+    let boot0 = rd32(rb, bar0, 0x0000_0000);
+    if is_badf(boot0) || boot0 == 0xFFFF_FFFF || boot0 == 0 {
+        return (snap, hidden_badf);
+    }
     let mut off = 0x0082_0040u32;
     while off < 0x0082_5000u32 {
         let v = rd32(rb, bar0, off as u64);
-        if !is_badf(v) && v != 0xFFFF_FFFF && v != 0xDEAD_BEEF {
+        if !is_badf(v) && v != 0xDEAD_BEEF {
             snap.push((off, v));
         } else if v == 0xBADF_5040 {
             hidden_badf.push(off);
@@ -1842,88 +1930,6 @@ fn is_debug_dis_fuse(off: u32) -> bool {
     )
 }
 
-/// Clears latched Samsung 8N SCPM/POD security-monitor faults (0x825800: 0x6 -> 0x0) via
-/// NV_FUSE_SECURITY_MONITOR_SCPM_CTRL (0x825894) and POD_CTRL (0x82589C) bit 30
-/// (FAULT_ENABLE_OVERRIDE=1) + bit 31 (FAULT_OVERRIDE_VALUE=0 CLEAR).
-/// Optionally also clears 0x821604/08/0C (*_SEC_FAULT_EN fuses) while PRIV_SEC_EN==0.
-#[allow(dead_code)]
-fn clear_scpm_pod_faults(
-    out: &mut String,
-    rb: &mut PciRootBridgeIo,
-    b: u64,
-    clear_fault_en_fuses: bool,
-    tag: &str,
-) {
-    let mon_pre = rd32(rb, b, 0x0082_5800);
-    let plm_pre = rd32(rb, b, 0x0082_3B1C);
-    // CRITICAL (v2.0.1): v1.5.0 proved 0x823B1C=0xFFFFFF8F (PL0 write=0) blocked writes to 0x825894/9C
-    // even when PRIV_SEC_EN==0! Unlock 0x823B1C = 0xFFFFFFFF first so FAULT_ENABLE_OVERRIDE lands!
-    if !is_badf(plm_pre) && ((plm_pre >> 4) & 1) == 0 {
-        let _ = wr32(rb, b, 0x0082_3B1C, 0xFFFF_FFFF);
-        boot::stall(Duration::from_micros(100));
-    }
-    let plm_post = rd32(rb, b, 0x0082_3B1C);
-    let scpm_c_pre = rd32(rb, b, 0x0082_5894);
-    let scpm_m_pre = rd32(rb, b, 0x0082_5898);
-    let pod_c_pre = rd32(rb, b, 0x0082_589C);
-    let pod_m_pre = rd32(rb, b, 0x0082_58A0);
-    let f1604_pre = rd32(rb, b, 0x0082_1604);
-    let f1608_pre = rd32(rb, b, 0x0082_1608);
-    let f160c_pre = rd32(rb, b, 0x0082_160C);
-
-    if !is_badf(scpm_c_pre) {
-        let want_scpm = (scpm_c_pre & 0x3FFF_FFFF) | 0x4000_0000;
-        let _ = wr32(rb, b, 0x0082_5894, want_scpm);
-    }
-    if !is_badf(pod_c_pre) {
-        let want_pod = (pod_c_pre & 0x3FFF_FFFF) | 0x4000_0000;
-        let _ = wr32(rb, b, 0x0082_589C, want_pod);
-    }
-    boot::stall(Duration::from_millis(1));
-    let mon_mid = rd32(rb, b, 0x0082_5800);
-
-    if clear_fault_en_fuses {
-        let _ = wr32(rb, b, 0x0082_1604, 0);
-        let _ = wr32(rb, b, 0x0082_1608, 0);
-        let _ = wr32(rb, b, 0x0082_160C, 0);
-        boot::stall(Duration::from_millis(1));
-    }
-
-    let mon_post = rd32(rb, b, 0x0082_5800);
-    let scpm_c_post = rd32(rb, b, 0x0082_5894);
-    let scpm_m_post = rd32(rb, b, 0x0082_5898);
-    let pod_c_post = rd32(rb, b, 0x0082_589C);
-    let pod_m_post = rd32(rb, b, 0x0082_58A0);
-    let f1604_post = rd32(rb, b, 0x0082_1604);
-    let f1608_post = rd32(rb, b, 0x0082_1608);
-    let f160c_post = rd32(rb, b, 0x0082_160C);
-    let _ = writeln!(
-        out,
-        "  [{}] SCPM_POD_CLR(fuses={}): PLM 0x{:08x}->0x{:08x} SEC_MON 0x{:08x}->0x{:08x}->0x{:08x} | SCPM_C 0x{:08x}->0x{:08x} MON 0x{:08x}->0x{:08x} | POD_C 0x{:08x}->0x{:08x} MON 0x{:08x}->0x{:08x} | FAULT_EN [0x{:x},0x{:x},0x{:x}]->[0x{:x},0x{:x},0x{:x}]",
-        tag,
-        clear_fault_en_fuses,
-        plm_pre,
-        plm_post,
-        mon_pre,
-        mon_mid,
-        mon_post,
-        scpm_c_pre,
-        scpm_c_post,
-        scpm_m_pre,
-        scpm_m_post,
-        pod_c_pre,
-        pod_c_post,
-        pod_m_pre,
-        pod_m_post,
-        f1604_pre,
-        f1608_pre,
-        f160c_pre,
-        f1604_post,
-        f1608_post,
-        f160c_post
-    );
-}
-
 /// Dumps compact GFW Stage-0/Stage-1 FMC telemetry (ROM/Security Monitor, SEC2, GSP, PMU,
 /// and all non-zero PBUS_SW_SCRATCH / BSI_SCRATCH / AON_SCRATCH dwords) to pinpoint exact
 /// Stage-0 FMC exit/error codes if GFW_BOOT did not reach 0x03ff. Read-only!
@@ -2040,29 +2046,6 @@ fn dump_gfw_fmc_telemetry(out: &mut String, rb: &mut PciRootBridgeIo, b: u64, ta
     let _ = writeln!(out, "  [{}] TELEM_AON_SCRATCH(nz={}):{}", tag, aon_cnt, aon_nz);
 }
 
-/// Computes Falcon V3 RSA-3K signature index from live NV_FUSE_OPT_FPF_GSP_UCODE{id}_VERSION
-/// matching nova-core / open-gpu-kernel-modules (`fls(fuse_val)` -> popcount of lower bits in `sig_versions`).
-fn decode_v3_sig_index(fuse_val: u32, sig_versions: u16, sig_count: u8) -> Option<usize> {
-    let ver = if fuse_val == 0 {
-        0u32
-    } else {
-        32u32 - fuse_val.leading_zeros()
-    };
-    if ver >= 16 {
-        return None;
-    }
-    let bit = 1u32 << ver;
-    if ((sig_versions as u32) & bit) == 0 {
-        return None;
-    }
-    let idx = ((sig_versions as u32) & (bit - 1)).count_ones() as usize;
-    if idx < (sig_count as usize) {
-        Some(idx)
-    } else {
-        None
-    }
-}
-
 /// Helper for GA102/GA104 Falcon DMA transfer (256-byte blocks from coherent 32-bit physical RAM).
 fn gsp_falcon_dma_xfer(
     rb: &mut PciRootBridgeIo,
@@ -2131,6 +2114,7 @@ fn launch_gsp_fwsec_direct(
     cold_pmc_en: u32,
     cold_pmc_dev: u32,
     cold_e218: u32,
+    cold_plms: &[(u64, u32)],
     restore_priv_sec_before_fire: bool,
     restore_rdis_before_fire: bool,
     restore_fuse_plms_before_fire: bool,
@@ -2249,35 +2233,9 @@ fn launch_gsp_fwsec_direct(
     for i in 0..96 {
         dmem_words[pkc_w + i] = sig_words[i];
     }
-    // Optional DMAP init_cmd + FWSECLIC_READ_VBIOS_DESC patch (verified via REA on nvlddmkm.sys 0x140a55432 & 0x140a57310!)
-    // DMAP signature 0x50414d44: +2=cmd_in_off(0x7c0), +3=cmd_in_sz(0x40), +11=init_cmd(0x19=SB, 0x15=FRTS)
-    let mut dmap_patched = false;
-    let mut vbios_desc_patched = false;
-    if cmd_override != 0 || patch_read_vbios_desc {
-        for w_idx in 0..dmem_words.len().saturating_sub(14) {
-            if dmem_words[w_idx] == 0x5041_4D44 {
-                if cmd_override != 0 {
-                    dmem_words[w_idx + 11] = cmd_override;
-                    dmap_patched = true;
-                }
-                if patch_read_vbios_desc {
-                    let cin_off = dmem_words[w_idx + 2] as usize;
-                    let cin_sz = dmem_words[w_idx + 3] as usize;
-                    if (cin_off & 3) == 0 && cin_sz >= 24 && (cin_off + 24) <= dmem_words.len() * 4 {
-                        let cw = cin_off / 4;
-                        dmem_words[cw] = 1;              // FWSECLIC_READ_VBIOS_DESC.version = 1
-                        dmem_words[cw + 1] = 24;         // .size = 24 (0x18)
-                        dmem_words[cw + 2] = vbios_desc_off; // .gfwImageOffset lo (0 for E208=1, 0x9200 for raw SPI)
-                        dmem_words[cw + 3] = 0;          // .gfwImageOffset hi = 0
-                        dmem_words[cw + 4] = 0;          // .gfwImageSize = 0
-                        dmem_words[cw + 5] = 2;          // .flags = 2 (NV_PROM BAR0+0x300000)
-                        vbios_desc_patched = true;
-                    }
-                }
-                break;
-            }
-        }
-    }
+    // Patch DMAP init_cmd + FWSECLIC_READ_VBIOS_DESC via unit-tested helper
+    let (dmap_patched, vbios_desc_patched) =
+        patch_fwsec_dmem_dmap(&mut dmem_words, cmd_override, patch_read_vbios_desc, vbios_desc_off);
 
     let _ = writeln!(
         out,
@@ -2351,9 +2309,9 @@ fn launch_gsp_fwsec_direct(
         }
         boot::stall(Duration::from_micros(100));
     }
-    // Switch GSP to FALCON mode if RISC-V is currently selected
+    // Switch GSP to FALCON mode if RISC-V is selected OR BCR_CTRL.VALID (bit 0) is still 0
     let bcr_pre = rd32(rb, b, gsp_riscv + 0x668);
-    if !is_badf(bcr_pre) && (bcr_pre & 0x10) != 0 {
+    if !is_badf(bcr_pre) && ((bcr_pre & 0x10) != 0 || (bcr_pre & 1) == 0) {
         let _ = wr32(rb, b, gsp_riscv + 0x668, 0);
         for _ in 0..200 {
             if (rd32(rb, b, gsp_riscv + 0x668) & 1) != 0 {
@@ -2362,24 +2320,30 @@ fn launch_gsp_fwsec_direct(
             boot::stall(Duration::from_micros(50));
         }
     }
-    let _ = wr32(rb, b, gsp_base + 0x084, 0xB740_00A1); // FALCON_RM = PMC_BOOT_0
-    // 4b. CRITICAL (v2.2.0): kflcnDisableCtxReq / nova-core dma_reset() UNCONDITIONALLY before PIO & STARTCPU!
-    // FALCON_DMACTL.REQUIRE_CTX resets to 1; leaving it 1 stalls CPUCTL.STARTCPU forever (CPUCTL=0x12)!
+    let live_boot0 = rd32(rb, b, 0x0000_0000);
+    if !is_badf(live_boot0) && live_boot0 != 0 && live_boot0 != 0xFFFF_FFFF {
+        let _ = wr32(rb, b, gsp_base + 0x084, live_boot0); // FALCON_RM = live PMC_BOOT_0
+    }
+    // 4b. CRITICAL (v2.2.0 + v2.3.2): kflcnDisableCtxReq / tx_fwsec.rs UNCONDITIONALLY before PIO & STARTCPU!
+    // Program FBIF_TRANSCFG(0) = 0x15 (COHERENT_SYSMEM | PHYSICAL) alongside FBIF_CTL |= 0x80 and DMACTL = 0.
     let fbif_pre = rd32(rb, b, gsp_base + 0x624);
     let dmactl_pre = rd32(rb, b, gsp_base + 0x10C);
+    let _ = wr32(rb, b, gsp_base + 0x600, 0x0000_0015); // FBIF_TRANSCFG(0)
     if !is_badf(fbif_pre) {
         let _ = wr32(rb, b, gsp_base + 0x624, fbif_pre | 0x80);
     }
     let _ = wr32(rb, b, gsp_base + 0x10C, 0x0000_0000);
     let fbif_post = rd32(rb, b, gsp_base + 0x624);
     let dmactl_post = rd32(rb, b, gsp_base + 0x10C);
+    let tcfg0_post = rd32(rb, b, gsp_base + 0x600);
+    let se_mutex3 = rd32(rb, b, 0x0000_8E18);
 
     let hwcfg2_rst = rd32(rb, b, gsp_base + 0x0F4);
     let bcr_rst = rd32(rb, b, gsp_riscv + 0x668);
     let cpuctl_rst = rd32(rb, b, gsp_base + 0x100);
     let _ = writeln!(
         out,
-        "  [{}] GSP_RESET_FALCON: scrub={} HWCFG2=0x{:08x} BCR=0x{:08x} CPUCTL=0x{:08x} DMACTL=0x{:x}->0x{:x} FBIF=0x{:x}->0x{:x} E208=0x{:08x} E218=0x{:08x}",
+        "  [{}] GSP_RESET_FALCON: scrub={} HWCFG2=0x{:08x} BCR=0x{:08x} CPUCTL=0x{:08x} DMACTL=0x{:x}->0x{:x} FBIF=0x{:x}->0x{:x} TCFG0=0x{:x} SE_M3=0x{:08x} E208=0x{:08x} E218=0x{:08x}",
         tag,
         scrub_done,
         hwcfg2_rst,
@@ -2389,6 +2353,8 @@ fn launch_gsp_fwsec_direct(
         dmactl_post,
         fbif_pre,
         fbif_post,
+        tcfg0_post,
+        se_mutex3,
         rd32(rb, b, 0x0000_E208),
         rd32(rb, b, 0x0000_E218)
     );
@@ -2489,13 +2455,14 @@ fn launch_gsp_fwsec_direct(
     let rb_mod = rd32(rb, b, gsp_riscv + 0x180);
     let rb_bvec = rd32(rb, b, gsp_base + 0x104);
 
-    // Clear FWSEC status/error scratches before STARTCPU so each sub-run reports fresh telemetry
+    // Clear FWSEC status/error scratches + BSI_SCRATCH15 before STARTCPU so each sub-run reports fresh telemetry
     let _ = wr32(rb, b, 0x0000_1414, 0); // PBUS_SW_SCRATCH[05]
     let _ = wr32(rb, b, 0x0000_1438, 0); // PBUS_SW_SCRATCH[14]
     let _ = wr32(rb, b, 0x0000_1454, 0); // PBUS_SW_SCRATCH[21] (FWSEC-SB error code!)
     let _ = wr32(rb, b, 0x0000_148C, 0); // PBUS_SW_SCRATCH[35]
+    let _ = wr32(rb, b, 0x0011_80FC, 0); // BSI_SCRATCH15
 
-    // Lock DSOV & RDIS strictly BEFORE locking FUSE PLMs and PRIV_SEC_EN=1 so writes always land!
+    // Lock DSOV & RDIS strictly BEFORE restoring exact COLD_BIOS FUSE PLMs and PRIV_SEC_EN=1!
     if restore_dsov_before_fire {
         let _ = wr32(rb, b, 0x0082_0084, 1);
     }
@@ -2503,10 +2470,16 @@ fn launch_gsp_fwsec_direct(
         let _ = wr32(rb, b, 0x0082_1058, 1);
     }
     if restore_fuse_plms_before_fire {
-        for plm_off in [0x0082_00D0u64, 0x0082_00D8, 0x0082_00DC, 0x0082_00E0, 0x0082_00E4, 0x0082_00F4, 0x0082_3B1C] {
-            let _ = wr32(rb, b, plm_off, 0xFFFF_FF8F);
+        if !cold_plms.is_empty() {
+            for &(plm_off, plm_val) in cold_plms {
+                let _ = wr32(rb, b, plm_off, plm_val);
+            }
+        } else {
+            for plm_off in [0x0082_00D0u64, 0x0082_00D8, 0x0082_00DC, 0x0082_00E0, 0x0082_00E4, 0x0082_00F4, 0x0082_3B1C] {
+                let _ = wr32(rb, b, plm_off, 0xFFFF_FF8F);
+            }
+            let _ = wr32(rb, b, 0x0082_00F0, 0xFFFF_FFFC);
         }
-        let _ = wr32(rb, b, 0x0082_00F0, 0xFFFF_FFFC);
     }
     if restore_priv_sec_before_fire {
         let _ = wr32(rb, b, 0x0082_0164, 1);
@@ -2621,18 +2594,6 @@ fn launch_gsp_fwsec_direct(
         tag, gfw_ok, gfw_end, fb_end, dbg_end, mb0_end, exci_end
     );
     gfw_ok
-}
-
-/// Returns true for floorsweep TPC disable/status/ctrl/cp/def registers that must NOT be overwritten
-/// back to 46 SM during full NV_FUSE security restoration.
-fn is_floorsweep_tpc_reg(off: u32) -> bool {
-    off == 0x0082_0350
-        || (0x0082_0230..=0x0082_0248).contains(&off)
-        || (0x0082_05C8..=0x0082_05E0).contains(&off)
-        || (0x0082_0760..=0x0082_0778).contains(&off)
-        || (0x0082_0838..=0x0082_0850).contains(&off)
-        || (0x0082_0A40..=0x0082_0A58).contains(&off)
-        || (0x0082_0C38..=0x0082_0C50).contains(&off)
 }
 
 /// Replays the GPU's own signed NV_PROM IFR ("NVGI" @ 0x0030_0000) onto SEC2 RISC-V
@@ -2908,9 +2869,6 @@ fn replay_nv_prom_ifr_and_wait_gfw_ex(
     if restore_priv_sec_before_fire {
         let _ = wr32(rb, b, 0x0082_0164, 1);
         let _ = wr32(rb, b, 0x0082_0434, 1);
-    }
-    if restore_dsov_before_fire {
-        let _ = wr32(rb, b, 0x0082_0084, 1);
     }
     let hwcfg_before_fire = rd32(rb, b, 0x0084_00F4);
     let _ = writeln!(
@@ -3401,21 +3359,22 @@ fn run_step7_unlock_sm48_handoff(
             if rd32(&mut rb, b, 0x0082_0350) != 0 {
                 let _ = wr32(&mut rb, b, 0x0082_0350, 0x0000_0000);
             }
-            for g in 0u64..6u64 {
-                if g == 0 || rd32(&mut rb, b, 0x0082_0760 + 4 * g) != 0 {
-                    let _ = wr32(&mut rb, b, 0x0082_0760 + 4 * g, 0x0000_0000);
+            for g in 0usize..6usize {
+                let g64 = g as u64;
+                if g == 0 || rd32(&mut rb, b, 0x0082_0760 + 4 * g64) != 0 {
+                    let _ = wr32(&mut rb, b, 0x0082_0760 + 4 * g64, 0x0000_0000);
                 }
-                if rd32(&mut rb, b, 0x0082_05C8 + 4 * g) != 0 {
-                    let _ = wr32(&mut rb, b, 0x0082_05C8 + 4 * g, 0x0000_0000);
+                if rd32(&mut rb, b, TPC_DEF_OFFS[g]) != 0 {
+                    let _ = wr32(&mut rb, b, TPC_DEF_OFFS[g], 0x0000_0000);
                 }
-                if rd32(&mut rb, b, 0x0082_0230 + 4 * g) != 0 {
-                    let _ = wr32(&mut rb, b, 0x0082_0230 + 4 * g, 0x0000_0000);
+                if rd32(&mut rb, b, TPC_CP_OFFS[g]) != 0 {
+                    let _ = wr32(&mut rb, b, TPC_CP_OFFS[g], 0x0000_0000);
                 }
-                if rd32(&mut rb, b, 0x0082_0838 + 4 * g) != 0 {
-                    let _ = wr32(&mut rb, b, 0x0082_0838 + 4 * g, 0x0000_0000);
+                if rd32(&mut rb, b, 0x0082_0838 + 4 * g64) != 0 {
+                    let _ = wr32(&mut rb, b, 0x0082_0838 + 4 * g64, 0x0000_0000);
                 }
-                if rd32(&mut rb, b, 0x0082_0A40 + 4 * g) != 0 {
-                    let _ = wr32(&mut rb, b, 0x0082_0A40 + 4 * g, 0x0000_0000);
+                if rd32(&mut rb, b, 0x0082_0A40 + 4 * g64) != 0 {
+                    let _ = wr32(&mut rb, b, 0x0082_0A40 + 4 * g64, 0x0000_0000);
                 }
             }
 
@@ -3598,35 +3557,10 @@ fn acquire_dsov0_shot(
     hint_t_10: &mut u64,
 ) -> Option<String> {
     let off_ms: u64 = 600;
-    let mut lo: u64 = 31_000;
-    let mut hi: u64 = 31_600;
-    let mut seen_no_return = false;
-    let mut seen_alive = false;
-    let mut in_servo = false;
-    let mut t_servo: u64 = *hint_t_10;
+    let mut servo = GlitchServo::new(*hint_t_10);
 
     for shot in 1u32..=max_shots {
-        let t_10: u64 = if shot == 1 {
-            *hint_t_10
-        } else if shot == 2 && seen_no_return && !seen_alive {
-            // Gentle +4.0us step if shot #1 just barely fell off the left edge
-            core::cmp::min(32_200, *hint_t_10 + 40)
-        } else if shot == 2 && seen_alive && !seen_no_return {
-            // Gentle -4.0us step if shot #1 was slightly too late (DSOV=1)
-            core::cmp::max(30_800, hint_t_10.saturating_sub(40))
-        } else if !in_servo && !(seen_no_return && seen_alive && hi.saturating_sub(lo) <= 25) && shot <= 7 {
-            (lo + hi) / 2
-        } else {
-            if !in_servo {
-                in_servo = true;
-                t_servo = if seen_no_return && seen_alive {
-                    core::cmp::min(hi, lo + 15)
-                } else {
-                    *hint_t_10
-                };
-            }
-            t_servo
-        };
+        let t_10 = servo.next_delay(shot);
 
         let lbl = format!("{}_S{:02}_{}.{}us", stage_prefix, shot, t_10 / 10, t_10 % 10);
         let res = run_power_cycle_step_precise(out, gpu, pch, bars, off_ms, t_10, 60, tsc_khz, &lbl);
@@ -3634,20 +3568,13 @@ fn acquire_dsov0_shot(
             return None;
         }
         if res == PowerCycleOutcome::NoReturn {
-            seen_no_return = true;
-            if !in_servo {
-                if t_10 > lo { lo = t_10; }
-                if !seen_alive && hi.saturating_sub(lo) <= 100 { hi = core::cmp::min(36_000, hi + 1_000); }
-            } else {
-                t_servo = core::cmp::min(36_000, t_servo + 25);
-            }
+            servo.record_no_return(t_10);
             boot::stall(Duration::from_millis(200));
             let _ = run_power_cycle_step_precise(out, gpu, pch, bars, 300, 1_000_000, 0, 0, "S_RECOVER");
             boot::stall(Duration::from_millis(60));
             continue;
         }
 
-        seen_alive = true;
         let (mut dsov, mut g0_opt, mut g0_stat, mut crc, mut gfw) = (1u32, 1u32, 0x31u32, 0x4555u32, 1u32);
         if let Ok(mut rb) = unsafe {
             boot::open_protocol::<PciRootBridgeIo>(
@@ -3674,15 +3601,92 @@ fn acquire_dsov0_shot(
             println!("  *** HIT [{}]: DSOV={} CRC=0x{:04x} ***", lbl, dsov, crc);
             return Some(lbl);
         }
-        if !in_servo {
-            if t_10 < hi { hi = t_10; }
-            if !seen_no_return && hi.saturating_sub(lo) <= 100 { lo = core::cmp::max(25_000, lo.saturating_sub(1_000)); }
-        } else if crc != 0x4555 || gfw == 0 {
-            t_servo = core::cmp::max(25_000, t_servo.saturating_sub(5));
-        } else {
-            t_servo = core::cmp::max(25_000, t_servo.saturating_sub(15));
-        }
+        servo.record_alive_miss(t_10, crc, gfw);
         boot::stall(Duration::from_millis(60));
+    }
+    None
+}
+
+/// Fast bounded binary edge-finder for shorter off_ms (e.g. 100ms / 200ms) testing whether
+/// partial rail decay can reach DSOV=0 WITHOUT latching SCPM_MON=1 (SEC_MON == 0)!
+/// Returns Some(tag) if it lands on a DSOV=0 && SEC_MON==0 gold state (leaving GPU in that state).
+fn probe_soft_brownout_scpm0(
+    out: &mut String,
+    gpu: &GpuFound,
+    pch: &PchGpioInfo,
+    bars: &SavedGpuBars,
+    tsc_khz: u64,
+    off_ms: u64,
+    tag_prefix: &str,
+) -> Option<String> {
+    let mut lo: u64 = 1_000;  // 100.0 us
+    let mut hi: u64 = 32_000; // 3200.0 us
+    let _ = writeln!(
+        out,
+        "\n  --- SOFT_BROWNOUT_PROBE [{} off_ms={}ms]: searching edge for DSOV=0 & SEC_MON==0 ---",
+        tag_prefix, off_ms
+    );
+    for shot in 1u32..=9u32 {
+        let t_10 = if shot == 1 {
+            if off_ms <= 120 { 16_000 } else { 24_000 }
+        } else {
+            (lo + hi) / 2
+        };
+        let lbl = format!("{}_S{:02}_{}.{}us", tag_prefix, shot, t_10 / 10, t_10 % 10);
+        let res = run_power_cycle_step_precise(out, gpu, pch, bars, off_ms, t_10, 60, tsc_khz, &lbl);
+        if res == PowerCycleOutcome::Aborted {
+            return None;
+        }
+        if res == PowerCycleOutcome::NoReturn {
+            if t_10 > lo { lo = t_10; }
+            boot::stall(Duration::from_millis(150));
+            let _ = run_power_cycle_step_precise(out, gpu, pch, bars, 300, 1_000_000, 0, 0, "SB_RECOVER");
+            boot::stall(Duration::from_millis(60));
+            continue;
+        }
+        let (mut dsov, mut crc, mut gfw, mut priv_sec, mut sec_mon, mut scpm_m, mut pod_m) =
+            (1u32, 0u32, 0u32, 1u32, 0u32, 0u32, 0u32);
+        if let Ok(mut rb) = unsafe {
+            boot::open_protocol::<PciRootBridgeIo>(
+                OpenProtocolParams {
+                    handle: gpu.rb_handle,
+                    agent: boot::image_handle(),
+                    controller: None,
+                },
+                OpenProtocolAttributes::GetProtocol,
+            )
+        } {
+            if let Some(orig_cmd) = enable_mse_temp(out, &mut rb, gpu) {
+                let b = gpu.bar0;
+                dsov = rd32(&mut rb, b, 0x0082_0084);
+                crc = rd32(&mut rb, b, FUSE_CRC);
+                gfw = rd32(&mut rb, b, 0x0011_8234);
+                priv_sec = rd32(&mut rb, b, 0x0082_0434);
+                sec_mon = rd32(&mut rb, b, 0x0082_5800);
+                scpm_m = rd32(&mut rb, b, 0x0082_5898);
+                pod_m = rd32(&mut rb, b, 0x0082_58A0);
+                restore_mse_temp(out, &mut rb, gpu, orig_cmd);
+            }
+        }
+        let _ = writeln!(
+            out,
+            "  [{}] SOFT_OBS: DSOV={} PRIV={} CRC=0x{:04x} GFW=0x{:04x} SEC_MON=0x{:x} SCPM_M=0x{:x} POD_M=0x{:08x}",
+            lbl, dsov, priv_sec, crc, gfw, sec_mon, scpm_m, pod_m
+        );
+        if dsov == 0 && sec_mon == 0 && scpm_m == 0 {
+            let _ = writeln!(out, "  *** GOLD_DISCOVERY [{}]: DSOV=0 WITH SEC_MON=0 & SCPM_M=0! ***", lbl);
+            println!("  *** GOLD [{}]: DSOV=0 WITH SEC_MON=0 (SCPM CLEAN)! ***", lbl);
+            return Some(lbl);
+        }
+        if dsov == 0 {
+            let _ = writeln!(out, "  [{}] SOFT_DSOV0_WITH_SECMON=0x{:x} (edge found, stopping bracket)", lbl, sec_mon);
+            return None;
+        }
+        if t_10 < hi { hi = t_10; }
+        if hi.saturating_sub(lo) <= 20 {
+            break;
+        }
+        boot::stall(Duration::from_millis(50));
     }
     None
 }
@@ -3690,6 +3694,7 @@ fn acquire_dsov0_shot(
 /// Helper: unlocks 48/48 SM and optionally restores all diffing writable NV_FUSE shadows
 /// (excluding TPC + PRIV_SEC_EN + RDIS, and when `keep_debug_mode == true` also preserving all
 /// 6 *_DEBUG_DIS fuses at 0 so SEC2 & GSP remain in DBGMODE=1!).
+/// Uses exact non-contiguous TPC_DEF_OFFS / TPC_CP_OFFS and unlocks all 14 FUSE/FEAT PLMs.
 /// Returns whether RDIS (0x821058) differed from cold BIOS.
 fn unlock_48sm_and_restore_fuses(
     out: &mut String,
@@ -3701,23 +3706,24 @@ fn unlock_48sm_and_restore_fuses(
     tag: &str,
 ) -> bool {
     let _ = wr32(rb, b, 0x0082_0040, 1); // EN_SW_OVERRIDE = 1
-    for plm_off in [0x0082_00D0u64, 0x0082_00D8, 0x0082_00DC, 0x0082_00E0, 0x0082_00E4, 0x0082_00F4] {
+    for &plm_off in &FUSE_ALL_PLMS {
         let pv = rd32(rb, b, plm_off);
         if !is_badf(pv) && ((pv >> 4) & 1) == 0 {
             let _ = wr32(rb, b, plm_off, 0xFFFF_FFFF);
         }
     }
-    // Unlock 48/48 SM across all 6 GPCs
+    // Unlock 48/48 SM across all 6 GPCs using exact non-contiguous DEF/CP tables
     if rd32(rb, b, 0x0082_0350) != 0 {
         let _ = wr32(rb, b, 0x0082_0350, 0);
     }
-    for g in 0u64..6u64 {
-        if g == 0 || rd32(rb, b, 0x0082_0760 + 4 * g) != 0 {
-            let _ = wr32(rb, b, 0x0082_0760 + 4 * g, 0);
+    for g in 0usize..6usize {
+        let g64 = g as u64;
+        if g == 0 || rd32(rb, b, 0x0082_0760 + 4 * g64) != 0 {
+            let _ = wr32(rb, b, 0x0082_0760 + 4 * g64, 0);
         }
-        for base in [0x0082_05C8u64, 0x0082_0230, 0x0082_0838, 0x0082_0A40] {
-            if rd32(rb, b, base + 4 * g) != 0 {
-                let _ = wr32(rb, b, base + 4 * g, 0);
+        for reg in [TPC_DEF_OFFS[g], TPC_CP_OFFS[g], 0x0082_0838 + 4 * g64, 0x0082_0A40 + 4 * g64] {
+            if rd32(rb, b, reg) != 0 {
+                let _ = wr32(rb, b, reg, 0);
             }
         }
     }
@@ -3787,7 +3793,7 @@ fn run_step9_v20_full_hybrid_engine(out: &mut String, gpu: &GpuFound, pch: &PchG
     );
     let _ = writeln!(
         out,
-        "--- SECTION W: STEP 9 v2.3.1 3-STAGE FWSEC-DEBUG (CMD 0x19/0x00/0x0E/0x12 + READ_VBIOS_DESC) + SHOT-1 TIMING + ZERO-CODE-43 ---"
+        "--- SECTION W: STEP 9 v2.3.2 CLEAN FWSEC-DEBUG SB19 (BME+SUBSYS+TRANSCFG0+ALL_PLM) + SOFT-BROWNOUT SCPM=0 PROBE + ZERO-CODE-43 ---"
     );
     let _ = writeln!(
         out,
@@ -3796,9 +3802,9 @@ fn run_step9_v20_full_hybrid_engine(out: &mut String, gpu: &GpuFound, pch: &PchG
 
     let tsc_khz = calibrate_tsc_khz();
     let _ = writeln!(out, "  TSC_CALIB: {} ticks/ms (~{}.{} MHz)", tsc_khz, tsc_khz / 1000, (tsc_khz % 1000) / 100);
-    println!("  [v2.3.1 FWSEC-DEBUG SB19] 3-Stage GSP FWSEC-DEBUG (0x19/0x00/0x0E/0x12 + READ_VBIOS_DESC) + Zero-Code-43 Guard");
+    println!("  [v2.3.2 FWSEC-DEBUG SB19] Clean BME/SUBSYS/FBIF FWSEC-DEBUG + Soft-Brownout SCPM=0 Probe + Zero-Code-43");
 
-    let (bars, cold_pmc_en, cold_pmc_dev, cold_e218, cold_fuses) = {
+    let (bars, cold_boot0, cold_pmc_en, cold_pmc_dev, cold_e218, cold_fuses, cold_plms) = {
         let mut rb = match unsafe {
             boot::open_protocol::<PciRootBridgeIo>(
                 OpenProtocolParams {
@@ -3816,32 +3822,40 @@ fn run_step9_v20_full_hybrid_engine(out: &mut String, gpu: &GpuFound, pch: &PchG
             }
         };
         let b_cap = capture_gpu_bars(&mut rb, gpu);
-        let (mut pe, mut pd, mut e218) = (0u32, 0u32, 0x0877_0092u32);
+        let (mut cb0, mut pe, mut pd, mut e218) = (0u32, 0u32, 0u32, 0x0877_0092u32);
         let mut snap = Vec::new();
+        let mut plms = Vec::with_capacity(FUSE_ALL_PLMS.len());
         if let Some(orig_cmd) = enable_mse_temp(out, &mut rb, gpu) {
+            cb0 = rd32(&mut rb, gpu.bar0, 0x0000_0000);
             pe = rd32(&mut rb, gpu.bar0, 0x0000_0200);
             pd = rd32(&mut rb, gpu.bar0, 0x0000_0600);
             e218 = rd32(&mut rb, gpu.bar0, 0x0000_E218);
+            for &po in &FUSE_ALL_PLMS {
+                let pv = rd32(&mut rb, gpu.bar0, po);
+                if !is_badf(pv) && pv != 0xDEAD_BEEF {
+                    plms.push((po, pv));
+                }
+            }
             dump_boot_chain_diagnostics(out, &mut rb, gpu.bar0, "COLD_BIOS");
             dump_gfw_fmc_telemetry(out, &mut rb, gpu.bar0, "COLD_BIOS");
             let (s, _bf) = snapshot_cold_nv_fuse_full(&mut rb, gpu.bar0);
             snap = s;
             restore_mse_temp(out, &mut rb, gpu, orig_cmd);
         }
-        (b_cap, pe, pd, e218, snap)
+        (b_cap, cb0, pe, pd, e218, snap, plms)
     };
     let _ = writeln!(
         out,
-        "  COLD_SNAP: PMC=0x{:08x}/0x{:08x} E218=0x{:08x} READABLE_FUSES={}",
-        cold_pmc_en, cold_pmc_dev, cold_e218, cold_fuses.len()
+        "  COLD_SNAP: BOOT0=0x{:08x} PMC=0x{:08x}/0x{:08x} E218=0x{:08x} REBAR_REG=0x{:03x} READABLE_FUSES={} COLD_PLMS={}",
+        cold_boot0, cold_pmc_en, cold_pmc_dev, cold_e218, bars.rebar_ctl_reg, cold_fuses.len(), cold_plms.len()
     );
 
     let mut jackpot = false;
     let mut last_tag = String::from("NONE");
     let mut hint_t_10: u64 = 31_240; // Exact req=3124.0us (act~3135.4us) — dead center of v2.1/v2.2/v2.3 shot-1 hits!
 
-    // ===== STAGE 1: DIRECT GSP FALCON FWSEC-DEBUG (SPI 0x26E00, PRIV=0) -> CMD 0x19/0x00/0x0E/0x12 + READ_VBIOS_DESC! =====
-    println!("  [STAGE 1/3] GSP FWSEC-DEBUG (SPI 0x26E00, PRIV=0): 0x19(SB) / 0x00 / 0x0E / 0x12 + READ_VBIOS_DESC...");
+    // ===== STAGE 1: CLEAN GSP FWSEC-DEBUG (SPI 0x26E00, PRIV=0, FULL PCI/SUBSYS + BME=1 + FBIF_TRANSCFG0) =====
+    println!("  [STAGE 1/3] GSP FWSEC-DEBUG (PRIV=0, BME+SUBSYS+TRANSCFG0): SB19 (off=0) + raw off=0x9200...");
     if let Some(tag1) = acquire_dsov0_shot(out, gpu, pch, &bars, tsc_khz, "S1", 14, &mut hint_t_10) {
         last_tag = tag1;
         if let Ok(mut rb) = unsafe {
@@ -3854,25 +3868,23 @@ fn run_step9_v20_full_hybrid_engine(out: &mut String, gpu: &GpuFound, pch: &PchG
                 OpenProtocolAttributes::GetProtocol,
             )
         } {
-            if let Some(orig_cmd) = enable_mse_temp(out, &mut rb, gpu) {
+            restore_gpu_pci_full(out, &mut rb, gpu, &bars, false);
+            if let Some(orig_cmd) = enable_mse_bme_temp(out, &mut rb, gpu) {
                 let b = gpu.bar0;
                 let _ = wr32(&mut rb, b, 0x0000_E208, 0x0000_0000);
                 let rdis_diff = unlock_48sm_and_restore_fuses(out, &mut rb, b, &cold_fuses, true, true, "S1");
-                for &(cmd_ov, lbl) in &[
-                    (0x19u32, "S1A_DBG_P0_SB19"),
-                    (0x00u32, "S1B_DBG_P0_C00D"),
-                    (0x0Eu32, "S1C_DBG_P0_C0ED"),
-                    (0x12u32, "S1D_DBG_P0_C12D"),
+                for &(cmd_ov, desc_off, seed_s25, lbl) in &[
+                    (0x19u32, 0x0000_0000u32, false, "S1A_DBG_P0_SB19"),
+                    (0x19u32, 0x0000_9200u32, true,  "S1B_DBG_P0_SB19_OFF92"),
                 ] {
+                    let _ = wr32(&mut rb, b, 0x0000_1464, if seed_s25 { 0x0014_0000 } else { 0 });
                     if launch_gsp_fwsec_direct(
-                        out, &mut rb, gpu, 0x0002_6E00, cmd_ov, true, 0, cold_pmc_en, cold_pmc_dev, cold_e218,
-                        false, false, false, false, lbl
+                        out, &mut rb, gpu, 0x0002_6E00, cmd_ov, true, desc_off, cold_pmc_en, cold_pmc_dev, cold_e218,
+                        &cold_plms, false, false, false, false, lbl
                     ) {
                         let _ = wr32(&mut rb, b, 0x0082_0084, 1);
                         if rdis_diff { let _ = wr32(&mut rb, b, 0x0082_1058, 1); }
-                        for plm_off in [0x0082_00D0u64, 0x0082_00D8, 0x0082_00DC, 0x0082_00E0, 0x0082_00E4, 0x0082_00F4] {
-                            let _ = wr32(&mut rb, b, plm_off, 0xFFFF_FF8F);
-                        }
+                        for &(po, pv) in &cold_plms { let _ = wr32(&mut rb, b, po, pv); }
                         let _ = wr32(&mut rb, b, 0x0082_0164, 1);
                         let _ = wr32(&mut rb, b, 0x0082_0434, 1);
                         jackpot = true;
@@ -3887,9 +3899,9 @@ fn run_step9_v20_full_hybrid_engine(out: &mut String, gpu: &GpuFound, pch: &PchG
         }
     }
 
-    // ===== STAGE 2: DIRECT GSP FALCON FWSEC-DEBUG (SPI 0x26E00, PRIV=1) -> CMD 0x19/0x0E/0x12 + READ_VBIOS_DESC! =====
+    // ===== STAGE 2: SINGLE CLEAN GSP FWSEC-DEBUG (SPI 0x26E00, PRIV=1, ZERO LOCK-LEAK REPEATS!) =====
     if !jackpot {
-        println!("  [STAGE 2/3] GSP FWSEC-DEBUG (SPI 0x26E00, PRIV=1): 0x19(SB) / 0x0E / 0x12 + READ_VBIOS_DESC...");
+        println!("  [STAGE 2/3] GSP FWSEC-DEBUG (PRIV=1, clean single-shot SB19 + full COLD PLMs)...");
         if let Some(tag2) = acquire_dsov0_shot(out, gpu, pch, &bars, tsc_khz, "S2", 14, &mut hint_t_10) {
             last_tag = tag2;
             if let Ok(mut rb) = unsafe {
@@ -3902,24 +3914,18 @@ fn run_step9_v20_full_hybrid_engine(out: &mut String, gpu: &GpuFound, pch: &PchG
                     OpenProtocolAttributes::GetProtocol,
                 )
             } {
-                if let Some(orig_cmd) = enable_mse_temp(out, &mut rb, gpu) {
+                restore_gpu_pci_full(out, &mut rb, gpu, &bars, false);
+                if let Some(orig_cmd) = enable_mse_bme_temp(out, &mut rb, gpu) {
                     let b = gpu.bar0;
                     let _ = wr32(&mut rb, b, 0x0000_E208, 0x0000_0000);
                     let rdis_diff = unlock_48sm_and_restore_fuses(out, &mut rb, b, &cold_fuses, true, true, "S2");
-                    for &(cmd_ov, lbl) in &[
-                        (0x19u32, "S2A_DBG_P1_SB19"),
-                        (0x0Eu32, "S2B_DBG_P1_C0ED"),
-                        (0x12u32, "S2C_DBG_P1_C12D"),
-                    ] {
-                        if launch_gsp_fwsec_direct(
-                            out, &mut rb, gpu, 0x0002_6E00, cmd_ov, true, 0, cold_pmc_en, cold_pmc_dev, cold_e218,
-                            true, rdis_diff, true, false, lbl
-                        ) {
-                            jackpot = true;
-                            break;
-                        }
-                    }
-                    if !jackpot {
+                    let _ = wr32(&mut rb, b, 0x0000_1464, 0);
+                    if launch_gsp_fwsec_direct(
+                        out, &mut rb, gpu, 0x0002_6E00, 0x19, true, 0, cold_pmc_en, cold_pmc_dev, cold_e218,
+                        &cold_plms, true, rdis_diff, true, false, "S2A_DBG_P1_SB19"
+                    ) {
+                        jackpot = true;
+                    } else {
                         dump_gfw_fmc_telemetry(out, &mut rb, b, "S2_POST_GSP_DBG_P1");
                     }
                     restore_mse_temp(out, &mut rb, gpu, orig_cmd);
@@ -3928,51 +3934,41 @@ fn run_step9_v20_full_hybrid_engine(out: &mut String, gpu: &GpuFound, pch: &PchG
         }
     }
 
-    // ===== STAGE 3: DIRECT GSP FALCON FWSEC-DEBUG (SPI 0x26E00, PRIV=0) -> Stage-0 Seed & Raw SPI Offset 0x9200! =====
+    // ===== STAGE 3: SOFT-BROWNOUT SCPM=0 DISCOVERY PROBE (off_ms = 100ms & 200ms) =====
+    // Only runs if Stages 1-2 did not hit jackpot; if ANY shot hits DSOV=0 && SEC_MON==0,
+    // immediately restores 100% PROD fuses (48 SM) and fires FWSEC-PROD SB19 on the spot!
     if !jackpot {
-        println!("  [STAGE 3/3] GSP FWSEC-DEBUG (SPI 0x26E00, PRIV=0): SB19 + Stage-0 Seed + Raw SPI off=0x9200...");
-        if let Some(tag3) = acquire_dsov0_shot(out, gpu, pch, &bars, tsc_khz, "S3", 14, &mut hint_t_10) {
-            last_tag = tag3;
-            if let Ok(mut rb) = unsafe {
-                boot::open_protocol::<PciRootBridgeIo>(
-                    OpenProtocolParams {
-                        handle: gpu.rb_handle,
-                        agent: boot::image_handle(),
-                        controller: None,
-                    },
-                    OpenProtocolAttributes::GetProtocol,
-                )
-            } {
-                if let Some(orig_cmd) = enable_mse_temp(out, &mut rb, gpu) {
-                    let b = gpu.bar0;
-                    let _ = wr32(&mut rb, b, 0x0000_E208, 0x0000_0000);
-                    let rdis_diff = unlock_48sm_and_restore_fuses(out, &mut rb, b, &cold_fuses, true, true, "S3");
-                    let _ = wr32(&mut rb, b, 0x0000_1464, 0x0014_0000); // Stage-0 SCRATCH[25] complete seed
-                    for &(cmd_ov, desc_off, lbl) in &[
-                        (0x19u32, 0x0000_0000u32, "S3A_DBG_P0_SB19_SEED"),
-                        (0x19u32, 0x0000_9200u32, "S3B_DBG_P0_SB19_OFF92"),
-                        (0x00u32, 0x0000_9200u32, "S3C_DBG_P0_C00_OFF92"),
-                    ] {
+        println!("  [STAGE 3/3] Soft-Brownout SCPM=0 Probe (off_ms = 100ms, 200ms)...");
+        for &(sb_off_ms, sb_tag) in &[(100u64, "S3_OFF100"), (200u64, "S3_OFF200")] {
+            if let Some(gold_tag) = probe_soft_brownout_scpm0(out, gpu, pch, &bars, tsc_khz, sb_off_ms, sb_tag) {
+                last_tag = gold_tag;
+                if let Ok(mut rb) = unsafe {
+                    boot::open_protocol::<PciRootBridgeIo>(
+                        OpenProtocolParams {
+                            handle: gpu.rb_handle,
+                            agent: boot::image_handle(),
+                            controller: None,
+                        },
+                        OpenProtocolAttributes::GetProtocol,
+                    )
+                } {
+                    restore_gpu_pci_full(out, &mut rb, gpu, &bars, false);
+                    if let Some(orig_cmd) = enable_mse_bme_temp(out, &mut rb, gpu) {
+                        let b = gpu.bar0;
+                        let _ = wr32(&mut rb, b, 0x0000_E208, 0x0000_0000);
+                        let rdis_diff = unlock_48sm_and_restore_fuses(out, &mut rb, b, &cold_fuses, true, false, "S3_GOLD");
                         if launch_gsp_fwsec_direct(
-                            out, &mut rb, gpu, 0x0002_6E00, cmd_ov, true, desc_off, cold_pmc_en, cold_pmc_dev, cold_e218,
-                            false, false, false, false, lbl
+                            out, &mut rb, gpu, 0x0003_5BAC, 0x19, true, 0, cold_pmc_en, cold_pmc_dev, cold_e218,
+                            &cold_plms, true, rdis_diff, true, false, "S3_GOLD_PROD_SB19"
                         ) {
-                            let _ = wr32(&mut rb, b, 0x0082_0084, 1);
-                            if rdis_diff { let _ = wr32(&mut rb, b, 0x0082_1058, 1); }
-                            for plm_off in [0x0082_00D0u64, 0x0082_00D8, 0x0082_00DC, 0x0082_00E0, 0x0082_00E4, 0x0082_00F4] {
-                                let _ = wr32(&mut rb, b, plm_off, 0xFFFF_FF8F);
-                            }
-                            let _ = wr32(&mut rb, b, 0x0082_0164, 1);
-                            let _ = wr32(&mut rb, b, 0x0082_0434, 1);
                             jackpot = true;
-                            break;
+                        } else {
+                            dump_gfw_fmc_telemetry(out, &mut rb, b, "S3_GOLD_POST");
                         }
+                        restore_mse_temp(out, &mut rb, gpu, orig_cmd);
                     }
-                    if !jackpot {
-                        dump_gfw_fmc_telemetry(out, &mut rb, b, "S3_POST_GSP_DBG_SEED");
-                    }
-                    restore_mse_temp(out, &mut rb, gpu, orig_cmd);
                 }
+                break;
             }
         }
     }
@@ -4002,7 +3998,7 @@ fn run_step9_v20_full_hybrid_engine(out: &mut String, gpu: &GpuFound, pch: &PchG
             gfw_final = rd32(&mut rb, b, 0x0011_8234);
             fb_final = rd32(&mut rb, b, 0x0011_83A4);
             let gsp_f = rd32(&mut rb, b, 0x0011_0100);
-            let mut ok6 = !is_badf(boot0) && boot0 == 0xB740_00A1 && opt_gpc == 0;
+            let mut ok6 = !is_badf(boot0) && boot0 == cold_boot0 && opt_gpc == 0;
             let mut st_arr = [0u32; 6];
             let mut op_arr = [0u32; 6];
             for g in 0usize..6usize {
@@ -4059,7 +4055,7 @@ fn run_step9_v20_full_hybrid_engine(out: &mut String, gpu: &GpuFound, pch: &PchG
                 restore_mse_temp(out, &mut rb, gpu, orig_cmd);
             }
         }
-        let rec_ok = rec_boot0 == 0xB740_00A1 && (rec_gfw & 0xFF) == 0xFF;
+        let rec_ok = rec_boot0 == cold_boot0 && (rec_gfw & 0xFF) == 0xFF;
         let _ = writeln!(
             out,
             "  [ANTI_CODE43_RECOVERY] SAFE_STOCK={} BOOT0=0x{:08x} GFW=0x{:04x} FB=0x{:08x} ({} MiB)",
@@ -5151,25 +5147,6 @@ fn dump_gpu_readonly(out: &mut String, gpu: &GpuFound) -> bool {
     let _ = log_named(out, &mut rb, bar0, "OPT_GPC_DISABLE_CP", 0x0082_022C);
     let _ = log_named(out, &mut rb, bar0, "STAT_GPC", 0x0082_0C1C);
 
-    let def_offs: [u64; 7] = [
-        0x0082_05C8,
-        0x0082_0508,
-        0x0082_050C,
-        0x0082_0514,
-        0x0082_0564,
-        0x0082_05AC,
-        0x0082_0B84,
-    ];
-    let cp_offs: [u64; 7] = [
-        0x0082_0230,
-        0x0082_0504,
-        0x0082_05F4,
-        0x0082_05A0,
-        0x0082_04C4,
-        0x0082_04CC,
-        0x0082_0B8C,
-    ];
-
     let _ = writeln!(
         out,
         "  GPC | OPT(760)   RECONF(788) CTRL(838)  OVR(a40)   STAT(c38)  PES(dbc)   DEF        CP"
@@ -5181,8 +5158,8 @@ fn dump_gpu_readonly(out: &mut String, gpu: &GpuFound) -> bool {
         let ovr = rd32(&mut rb, bar0, 0x0082_0A40 + 4 * g);
         let sta = rd32(&mut rb, bar0, 0x0082_0C38 + 4 * g);
         let pes = rd32(&mut rb, bar0, 0x0082_0DBC + 4 * g);
-        let def = rd32(&mut rb, bar0, def_offs[g as usize]);
-        let cp = rd32(&mut rb, bar0, cp_offs[g as usize]);
+        let def = rd32(&mut rb, bar0, TPC_DEF_OFFS[g as usize]);
+        let cp = rd32(&mut rb, bar0, TPC_CP_OFFS[g as usize]);
         let _ = writeln!(
             out,
             "  G{}  | 0x{:08x} 0x{:08x}  0x{:08x} 0x{:08x} 0x{:08x} 0x{:08x} 0x{:08x} 0x{:08x}",
@@ -5361,7 +5338,7 @@ fn is_acpi_reclaim_or_nvs(phys: u64, len: u64) -> bool {
     false
 }
 
-fn dump_acpi_gnvs(out: &mut String) -> Option<PchGpioInfo> {
+fn dump_acpi_gnvs(out: &mut String, gpu_subsys: u32) -> Option<PchGpioInfo> {
     let _ = writeln!(out, "\n--- SECTION I: ACPI RSDP / DSDT Dynamic GNVS (AORUS P1PE/P1RE) ---");
 
     let rsdp_ptr = system::with_config_table(|entries| {
@@ -5544,17 +5521,25 @@ fn dump_acpi_gnvs(out: &mut String) -> Option<PchGpioInfo> {
         (p1re_dw0 >> 10) & 7,
         p1re_dw1
     );
+    let board_verified = is_supported_aorus_pch_board(gpu_subsys, sbrg, p1pe, p1pp, p1re, p1rp);
+    let _ = writeln!(
+        out,
+        "  BOARD_GUARD: gpu_subsys=0x{:08x} sbrg=0x{:08x} p1pe=0x{:08x}(pol={}) p1re=0x{:08x}(pol={}) -> board_verified={}",
+        gpu_subsys, sbrg, p1pe, p1pp, p1re, p1rp, board_verified
+    );
     println!(
-        "  PCH GPIO: P1PE(TX={},txlk={}) P1RE(TX={},txlk={})",
+        "  PCH GPIO: P1PE(TX={},txlk={}) P1RE(TX={},txlk={}) board_verified={}",
         p1pe_dw0 & 1,
         pad_lock_tx & 1,
         p1re_dw0 & 1,
-        (pad_lock_tx >> 2) & 1
+        (pad_lock_tx >> 2) & 1,
+        board_verified
     );
     Some(PchGpioInfo {
         sbrg,
         p1pe_unlocked: (pad_lock_tx & 1) == 0 && (pad_own & 3) == 0,
         p1re_unlocked: ((pad_lock_tx >> 2) & 1) == 0 && ((pad_own >> 8) & 3) == 0,
+        board_verified,
         p1pe_dw0,
         p1re_dw0,
     })
@@ -5759,16 +5744,22 @@ fn save_dump_to_usb(content: &str, rotate_backup: bool) -> Result<usize, String>
     let main_path = cstr16!("\\ga104m_preos_dump.txt");
     let prev_path = cstr16!("\\ga104m_preos_dump_prev.txt");
 
+    // Avoid AMI Aptio V Fat.efi SetInfo(rename) corruption: back up via clean read + write + flush!
     if rotate_backup && fs.try_exists(main_path).unwrap_or(false) {
-        let _ = fs.remove_file(prev_path);
-        let _ = fs.rename(main_path, prev_path);
+        if let Ok(old_bytes) = fs.read(main_path) {
+            if !old_bytes.is_empty() && old_bytes.len() <= 512 * 1024 {
+                if let Err(e) = fs.write(prev_path, &old_bytes) {
+                    println!("  BACKUP_WARN: failed to write _prev.txt: {:?}", e);
+                }
+            }
+        }
     }
 
     fs.write(main_path, content.as_bytes())
         .map_err(|e| format!("write failed: {:?}", e))?;
     drop(fs);
-    // Let USB flash controller FTL commit FAT32 sectors before continuing
-    boot::stall(Duration::from_millis(250));
+    // Let USB flash controller FTL commit flushed FAT32 sectors before continuing
+    boot::stall(Duration::from_millis(300));
     Ok(content.len())
 }
 
@@ -5822,7 +5813,8 @@ fn main() -> Status {
     }
 
     println!("[2/3] Inspecting ACPI DSDT / GNVS / PCH GPIO (AORUS P1PE/P1RE)...");
-    let pch_info = dump_acpi_gnvs(&mut report);
+    let gpu_subsys = gpus.first().map(|g| g.subsys).unwrap_or(0);
+    let pch_info = dump_acpi_gnvs(&mut report, gpu_subsys);
 
     let auto_fuserows = usb_trigger_exists();
     let mut fuserows_done = false;
@@ -5844,11 +5836,14 @@ fn main() -> Status {
         println!("  [F] Run guarded 2-pass CMD_READ 768 fuse rows (safe, restores FUSEADDR)");
     }
     if let Some(ref pch) = pch_info {
-        if pch.p1re_unlocked && !gpus.is_empty() {
+        if !pch.board_verified {
+            println!("  [READ-ONLY GUARD] PCH GPIO writes disabled: board/GNVS does not match verified AORUS 17 XE4.");
+        }
+        if pch.board_verified && pch.p1re_unlocked && !gpus.is_empty() {
             println!("  [P] Step 1  Pure PERST# pulse (50ms on P1RE 0xFD6D0920; power UNTOUCHED)");
         }
-        if pch.p1pe_unlocked && pch.p1re_unlocked && !gpus.is_empty() {
-            println!("  [N] *** RECOMMENDED v2.1: DIRECT GSP FWSEC-DEBUG & FWSEC-PROD FIRE ENGINE + ZERO-CODE-43 GUARD ***");
+        if pch.board_verified && pch.p1pe_unlocked && pch.p1re_unlocked && !gpus.is_empty() {
+            println!("  [N] *** RECOMMENDED v2.3.2: CLEAN FWSEC-DEBUG SB19 (BME+SUBSYS+TRANSCFG0) + SOFT-BROWNOUT SCPM=0 PROBE + ZERO-CODE-43 ***");
             println!("  [M] Legacy v1.3: Single-shot Full NV_FUSE Restore + NV_PROM IFR");
             println!("  [I] Legacy v1.2: 48/48 SM + SEC2 IFR (no full fuse diff/restore)");
             println!("  [J] Legacy v1.2: 48/48 SM + PRIV_SEC_EN=1 + SEC2 IFR");

@@ -22,10 +22,23 @@ def decode_dump(path: Path) -> None:
     rows = parse_rows(text)
     assert len(rows) == 768, f"Expected 768 rows, parsed {len(rows)}"
 
-    # Parse FF pool (find first non-zero after 0x0ec up to first 0x00000000)
-    ff_start = 0x0ED
+    # Parse IFF range first from header (or fallback 0x21e..0x23f) so FF pool is dynamically bounded
+    m_iff = re.search(r"IFF_RECORD\s+0x00820050\s*=\s*0x([0-9a-fA-F]{8})", text)
+    iff_start, iff_end = (0x21E, 0x23F)
+    if m_iff:
+        iff_val = int(m_iff.group(1), 16)
+        iff_start, iff_end = iff_val & 0xFFF, (iff_val >> 16) & 0xFFF
+
+    # Dynamically locate first valid FF-pool record (skipping pre-FF OTP header rows like 0x00010001)
+    def is_valid_ff(w: int) -> bool:
+        return w != 0 and ((w >> 5) & 1) == 0 and (((w >> 16) & 0xC007) == 0)
+
+    ff_start = next(
+        (r for r in range(0x0E0, iff_start) if is_valid_ff(rows.get(r, 0)) and is_valid_ff(rows.get(r + 1, 0))),
+        0x0ED,
+    )
     ff_end = ff_start
-    while ff_end < 0x240 and rows.get(ff_end, 0) != 0:
+    while ff_end < iff_start and rows.get(ff_end, 0) != 0:
         ff_end += 1
 
     chains: dict[int, dict[int, tuple[int, int]]] = {}
@@ -69,13 +82,6 @@ def decode_dump(path: Path) -> None:
             print(f"\nChain 2 ({len(chains[ch])} entries):")
             print(f"  PCI DEVID       (bit 522, 16b) = 0x{read_bits(bits, 522, 16):04x}")
             print(f"  OPT_TPC_DEF/CP  (bit 358, 36b) = 0x{read_bits(bits, 358, 36):09x}")
-
-    # Parse IFF range from header or fallback 0x21e..0x23f
-    m_iff = re.search(r"IFF_RECORD\s+0x00820050\s*=\s*0x([0-9a-fA-F]{8})", text)
-    iff_start, iff_end = (0x21E, 0x23F)
-    if m_iff:
-        iff_val = int(m_iff.group(1), 16)
-        iff_start, iff_end = iff_val & 0xFFF, (iff_val >> 16) & 0xFFF
 
     print(f"\nFree zeroed FF rows (0x{ff_end:03x}..0x{iff_start - 1:03x}): {iff_start - ff_end}")
     print(f"\nIFF Op-Stream (0x{iff_start:03x}..0x{iff_end:03x}):")
