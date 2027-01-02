@@ -68,7 +68,13 @@ KNOWN_REGS: dict[int, str] = {
     0x00823804: "FEAT_OVR_PLM",
     0x00823B00: "FUSE_PLM_3B00",
     0x00823B1C: "FUSE_SEC_MON_PLM",
+    0x00823B24: "APP08_WRITE_GATE_A",
+    0x00823B28: "APP08_WRITE_GATE_B",
     0x00825800: "SEC_MON (0x825800)",
+    0x00825894: "SCPM_CTRL",
+    0x00825898: "SCPM_MON",
+    0x0082589C: "POD_CTRL",
+    0x008258A0: "POD_MON",
     0x001180F4: "PGC6_BSI_SCRATCH_F4",
     0x001180FC: "PGC6_BSI_SCRATCH15",
     0x00118128: "PGC6_GFW_PLM",
@@ -82,6 +88,7 @@ KNOWN_REGS: dict[int, str] = {
 DIFF_RE = re.compile(
     r"^\s*DIFF_(FUSE|PGC6)\s+0x([0-9a-fA-F]{8}):\s+cold=0x([0-9a-fA-F]{8})\s+->\s+dsov0=0x([0-9a-fA-F]{8})\s+\[(\w+)\]"
 )
+DIFF_UZ_OTHER_RE = re.compile(r"^\s*DIFF_FUSE_UZ_OTHER:\s*(.+)$")
 WIN_RE = re.compile(
     r"^\s*(FUSE|PGC6)_WIN\[([^\]]+)\]\s+0x([0-9a-fA-F]{8})\s*=\s*0x([0-9a-fA-F]{8})"
 )
@@ -108,6 +115,12 @@ def parse_live_diff(text: str) -> list[tuple[str, int, int, int, str]]:
         if m:
             domain, off_s, cold_s, gl_s, kind = m.groups()
             out.append((domain, int(off_s, 16), int(cold_s, 16), int(gl_s, 16), kind))
+            continue
+        mu = DIFF_UZ_OTHER_RE.match(line)
+        if mu:
+            for tok in mu.group(1).split():
+                if tok.lower().startswith("0x"):
+                    out.append(("FUSE", int(tok, 16), 0xBADF5040, 0x00000000, "UNLOCKED_ZERO"))
     return out
 
 
@@ -183,6 +196,11 @@ def load_bar0_json(path: Path) -> dict[int, int]:
 
 def diff_dump_against_json(dump_text: str, json_map: dict[int, int]) -> list[tuple[str, int, int, int, str]]:
     entries: list[tuple[str, int, int, int, str]] = []
+    # Explicit UNLOCKED_ZERO offsets from Section Q (`DIFF_FUSE` / `DIFF_FUSE_UZ_OTHER`)
+    live_uz: dict[str, set[int]] = {"FUSE": set(), "PGC6": set()}
+    for dom, off, _cv, gv, kind in parse_live_diff(dump_text):
+        if gv == 0 and kind in ("UNLOCKED_ZERO", "UNLOCKED"):
+            live_uz[dom].add(off)
     # Prefer DSOV0 tag if present, otherwise first available tag
     for dom in ("FUSE", "PGC6"):
         d_map = parse_window_tag(dump_text, dom, "DSOV0") or parse_window_tag(dump_text, dom)
@@ -190,13 +208,18 @@ def diff_dump_against_json(dump_text: str, json_map: dict[int, int]) -> list[tup
         j_sub = {k: v for k, v in json_map.items() if lo <= k < hi}
         for off in sorted(set(d_map) | set(j_sub)):
             jv = j_sub.get(off, 0)
-            dv = d_map.get(off, 0)
-            if jv != dv:
-                if (jv & 0xFFFF0000) == 0xBADF0000 and (dv & 0xFFFF0000) != 0xBADF0000:
-                    kind = "UNLOCKED_VS_JSON"
-                else:
-                    kind = "DIFF_VS_JSON"
-                entries.append((dom, off, jv, dv, kind))
+            in_d = off in d_map
+            is_known_uz = off in live_uz[dom]
+            dv = d_map[off] if in_d else 0
+            if jv == dv:
+                continue
+            if (jv & 0xFFFF0000) == 0xBADF0000:
+                # FUSE_WIN/PGC6_WIN omits both 0xbadfxxxx and 0x00000000, so an absent offset
+                # cannot prove an unlock unless Section Q explicitly logged it as UNLOCKED_ZERO.
+                if in_d or is_known_uz:
+                    entries.append((dom, off, jv, dv, "UNLOCKED_VS_JSON"))
+                continue
+            entries.append((dom, off, jv, dv, "DIFF_VS_JSON"))
     return entries
 
 
@@ -205,10 +228,12 @@ def self_test() -> None:
   DIFF_FUSE 0x00820084: cold=0x00000001 -> dsov0=0x00000000 [CHANGED]
   DIFF_FUSE 0x00820060: cold=0xbadf5040 -> dsov0=0x00000000 [UNLOCKED_ZERO]
   DIFF_FUSE 0x00820b7c: cold=0xbadf5040 -> dsov0=0x00000001 [UNLOCKED_NZ]
+  DIFF_FUSE_UZ_OTHER: 0x00821234 0x00821238
   DIFF_PGC6 0x0011839c: cold=0x00000001 -> dsov0=0x00000000 [CHANGED]
 """
     parsed = parse_live_diff(sample)
-    assert len(parsed) == 4, parsed
+    assert len(parsed) == 6, parsed
+    assert any(e[1] == 0x00821238 and e[4] == "UNLOCKED_ZERO" for e in parsed), parsed
     md = format_markdown_report(parsed)
     assert "FUSE_DISABLESWOVERRIDE (DSOV)" in md
     assert "FUSE_CMD_SENSE_CTRL" in md
@@ -217,12 +242,22 @@ def self_test() -> None:
     assert "0x118xxx_PGC6_AON_BSI" in md
 
     cold_d = "  FUSE_WIN[COLD_RO] 0x00820084 = 0x00000001\n  PGC6_WIN[COLD_RO] 0x00118234 = 0x000003ff\n"
-    gl_d = "  FUSE_WIN[DSOV0] 0x00820b7c = 0x00000001\n  PGC6_WIN[DSOV0] 0x00118234 = 0x00000001\n"
+    gl_d = (
+        "  DIFF_FUSE 0x00820060: cold=0xbadf5040 -> dsov0=0x00000000 [UNLOCKED_ZERO]\n"
+        "  FUSE_WIN[DSOV0] 0x00820b7c = 0x00000001\n"
+        "  PGC6_WIN[DSOV0] 0x00118234 = 0x00000001\n"
+    )
     two = diff_two_dumps(cold_d, gl_d)
     assert len(two) == 3, two
 
-    jdiff = diff_dump_against_json(gl_d, {0x00820B7C: 0xBADF5040, 0x00118234: 0x000003FF})
+    # 0x00820064 is 0xBADF5040 in JSON and omitted in FUSE_WIN -> must NOT falsely trigger UNLOCKED_VS_JSON
+    jdiff = diff_dump_against_json(
+        gl_d,
+        {0x00820060: 0xBADF5040, 0x00820064: 0xBADF5040, 0x00820B7C: 0xBADF5040, 0x00118234: 0x000003FF},
+    )
     assert any(e[1] == 0x00820B7C and e[4] == "UNLOCKED_VS_JSON" for e in jdiff), jdiff
+    assert any(e[1] == 0x00820060 and e[4] == "UNLOCKED_VS_JSON" for e in jdiff), jdiff
+    assert not any(e[1] == 0x00820064 for e in jdiff), jdiff
     assert decode_fwsec_scr21(0x000000BA) == "ERR_0x00BA(AON_0x11839C_NEITHER_01_NOR_FF)"
     assert decode_fwsec_scr21(0x000002EF) == "ERR_0x02EF(SEC_MON_0x825800_BIT1_FUSE_SCPM)"
     print("diff_fuse_pgc6_dump.py self-test PASSED")

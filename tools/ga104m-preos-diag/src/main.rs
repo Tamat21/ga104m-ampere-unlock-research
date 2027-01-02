@@ -5823,6 +5823,7 @@ fn run_dsov0_readonly_window_diff(out: &mut String, gpu: &GpuFound, pch: &PchGpi
 
         if !gl_fuse.is_empty() {
             let (mut unlocked_nz, mut unlocked_zero, mut changed) = (0u32, 0u32, 0u32);
+            let mut uz_other: Vec<u32> = Vec::new();
             for (&(off, cv), &(_, gv)) in cold_fuse.iter().zip(gl_fuse.iter()) {
                 if cv == gv {
                     continue;
@@ -5839,18 +5840,27 @@ fn run_dsov0_readonly_window_diff(out: &mut String, gpu: &GpuFound, pch: &PchGpi
                     changed += 1;
                     "CHANGED"
                 };
-                if kind != "UNLOCKED_ZERO" || is_hot_fuse_ctrl_offset(off) {
+                if kind != "UNLOCKED_ZERO" || is_hot_fuse_ctrl_offset(off) || cv != 0xBADF_5040 {
                     let _ = writeln!(
                         out,
                         "  DIFF_FUSE 0x{:08x}: cold=0x{:08x} -> dsov0=0x{:08x} [{}]",
                         off, cv, gv, kind
                     );
+                } else {
+                    uz_other.push(off);
                 }
+            }
+            for chunk in uz_other.chunks(12) {
+                let _ = write!(out, "  DIFF_FUSE_UZ_OTHER:");
+                for &off in chunk {
+                    let _ = write!(out, " 0x{:08x}", off);
+                }
+                let _ = writeln!(out);
             }
             let _ = writeln!(
                 out,
-                "  DIFF_FUSE_SUMMARY: unlocked_nz={} unlocked_zero={} changed={}",
-                unlocked_nz, unlocked_zero, changed
+                "  DIFF_FUSE_SUMMARY: unlocked_nz={} unlocked_zero={} (uz_other={}) changed={}",
+                unlocked_nz, unlocked_zero, uz_other.len(), changed
             );
             log_window_snapshot(out, "FUSE", "DSOV0", &gl_fuse);
         }
@@ -6195,7 +6205,7 @@ fn main() -> Status {
             println!("  [P] Step 1  Pure PERST# pulse (50ms on P1RE 0xFD6D0920; power UNTOUCHED)");
         }
         if pch.board_verified && pch.p1pe_unlocked && pch.p1re_unlocked && !gpus.is_empty() {
-            println!("  [N] *** RECOMMENDED v2.3.3: CLEAN FWSEC-DEBUG SB19 + PRI-RING TELEM + 2/10ms SCPM=0 PROBE + ZERO-CODE-43 ***");
+            println!("  [N] *** RECOMMENDED v2.3.4: CLEAN FWSEC-DEBUG SB19 + PRI-RING TELEM + 2/10ms SCPM=0 PROBE + ZERO-CODE-43 ***");
             println!("  [Q] Read-only DSOV=0 vs COLD_STOCK NV_FUSE + PGC6 window diff (zero fuse writes + SAFE_STOCK recovery)");
             println!("  [M] Legacy v1.3: Single-shot Full NV_FUSE Restore + NV_PROM IFR");
             println!("  [I] Legacy v1.2: 48/48 SM + SEC2 IFR (no full fuse diff/restore)");

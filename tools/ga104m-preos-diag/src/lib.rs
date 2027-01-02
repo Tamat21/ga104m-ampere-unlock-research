@@ -69,14 +69,18 @@ pub const fn is_safe_fuse_diff_offset(off: u32) -> bool {
     (off & 3) == 0 && off >= FUSE_DIFF_START && off < FUSE_DIFF_END_EXCL
 }
 
-/// Returns true for high-interest fuse-controller / sense / resense sub-ranges where even
-/// `0xbadf5040 -> 0x00000000` (`UNLOCKED_ZERO`) transitions should be logged explicitly:
+/// Returns true for high-interest fuse-controller / sense / resense / FEAT-APP08 / SEC_MON
+/// sub-ranges where even `0xbadf5040 -> 0x00000000` (`UNLOCKED_ZERO`) transitions should be
+/// logged as full `DIFF_FUSE` lines:
 /// `0x820000..=0x8200FC` (fuse ctrl + PLMs), `0x820B00..=0x820BFC` (`CMD_SENSE_CTRL`),
-/// and `0x821000..=0x8210FC` (`RESENSE_DIS`).
+/// `0x821000..=0x8210FC` (`RESENSE_DIS`), `0x823800..=0x823BFC` (`FEAT`/`APP08` gates/PLMs),
+/// and `0x825800..=0x825BFC` (`SEC_MON`/`SCPM`/`POD`, strictly below `KFUSE` `0x825C00`).
 pub const fn is_hot_fuse_ctrl_offset(off: u32) -> bool {
     (off >= 0x0082_0000 && off <= 0x0082_00FC)
         || (off >= 0x0082_0B00 && off <= 0x0082_0BFC)
         || (off >= 0x0082_1000 && off <= 0x0082_10FC)
+        || (off >= 0x0082_3800 && off <= 0x0082_3BFC)
+        || (off >= 0x0082_5800 && off <= 0x0082_5BFC)
 }
 
 /// Returns true for NVIDIA PRI/BAR0 poison values (`0xbadfxxxx`).
@@ -539,7 +543,11 @@ mod tests {
         assert!(is_hot_fuse_ctrl_offset(0x0082_0060));
         assert!(is_hot_fuse_ctrl_offset(0x0082_0B7C));
         assert!(is_hot_fuse_ctrl_offset(0x0082_1058));
+        assert!(is_hot_fuse_ctrl_offset(0x0082_3B24));
+        assert!(is_hot_fuse_ctrl_offset(0x0082_5898));
+        assert!(is_hot_fuse_ctrl_offset(0x0082_5BFC));
         assert!(!is_hot_fuse_ctrl_offset(0x0082_0760));
+        assert!(!is_hot_fuse_ctrl_offset(0x0082_5C00));
         assert!(!is_hot_fuse_ctrl_offset(0x0082_5C0C));
     }
 
