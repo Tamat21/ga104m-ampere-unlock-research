@@ -52,6 +52,56 @@ pub const FUSE_ALL_PLMS: [u64; 14] = [
     0x0082_3B1C,
 ];
 
+/// Strictly read-only NV_FUSE BAR0 diff window (`0x0082_0000..0x0082_5C00`, 5,888 dwords).
+/// Hard-capped below `0x0082_5C00` so `KFUSE_KEYS` (`0x0082_5C0C`) and `0x0082_5C00..0x0082_5FFF`
+/// are NEVER read.
+pub const FUSE_DIFF_START: u32 = 0x0082_0000;
+pub const FUSE_DIFF_END_EXCL: u32 = 0x0082_5C00;
+
+/// Strictly read-only PGC6 / AON BAR0 diff window (`0x0011_8000..0x0011_8400`, 256 dwords).
+/// Covers `PGC6_BSI`, `GFW_BOOT` (`0x118234`), `BSI_OVR` (`0x1182ac/b0`), and `GC6_AON` (`0x11839c`).
+pub const PGC6_DIFF_START: u32 = 0x0011_8000;
+pub const PGC6_DIFF_END_EXCL: u32 = 0x0011_8400;
+
+/// Returns true iff `off` is a 4-byte aligned BAR0 offset inside the safe read-only NV_FUSE
+/// diff window (`0x820000..0x825BFC`), explicitly excluding `KFUSE` (`0x825C00..0x825FFF`).
+pub const fn is_safe_fuse_diff_offset(off: u32) -> bool {
+    (off & 3) == 0 && off >= FUSE_DIFF_START && off < FUSE_DIFF_END_EXCL
+}
+
+/// Returns true for high-interest fuse-controller / sense / resense sub-ranges where even
+/// `0xbadf5040 -> 0x00000000` (`UNLOCKED_ZERO`) transitions should be logged explicitly:
+/// `0x820000..=0x8200FC` (fuse ctrl + PLMs), `0x820B00..=0x820BFC` (`CMD_SENSE_CTRL`),
+/// and `0x821000..=0x8210FC` (`RESENSE_DIS`).
+pub const fn is_hot_fuse_ctrl_offset(off: u32) -> bool {
+    (off >= 0x0082_0000 && off <= 0x0082_00FC)
+        || (off >= 0x0082_0B00 && off <= 0x0082_0BFC)
+        || (off >= 0x0082_1000 && off <= 0x0082_10FC)
+}
+
+/// Returns true for NVIDIA PRI/BAR0 poison values (`0xbadfxxxx`).
+pub const fn is_badf_poison(val: u32) -> bool {
+    (val & 0xFFFF_0000) == 0xBADF_0000
+}
+
+/// Decodes GA10x `FWSEC` exit status in `PBUS_SW_SCRATCH[21] (0x1454) & 0xFFFF`
+/// (from static GA10x `FWSEC-DEBUG` / `FWSEC-PROD` disassembly).
+pub const fn decode_fwsec_scratch21(scr21: u32) -> &'static str {
+    match scr21 & 0xFFFF {
+        0x0000 => "OK(0x0000)",
+        0x00B3 => "ERR_0x00B3(0x137090_BIT17_CLEAR)",
+        0x00B7 => "ERR_0x00B7(PRE_HANDOFF_100CE0_1180F4_1FA800)",
+        0x00B8 => "ERR_0x00B8(STAGE0_205C_CHECK)",
+        0x00BA => "ERR_0x00BA(AON_0x11839C_NEITHER_01_NOR_FF)",
+        0x00BB => "ERR_0x00BB(REG_0x1728_NONZERO)",
+        0x0213 => "ERR_0x0213(PRIV_SEC_EN_0x820434_ZERO)",
+        0x02E9 => "ERR_0x02E9(SEC_MON_0x825800_BIT0)",
+        0x02EF => "ERR_0x02EF(SEC_MON_0x825800_BIT1_FUSE_SCPM)",
+        0x02F0 => "ERR_0x02F0(SEC_MON_0x825800_BIT2)",
+        _ => "UNKNOWN_SCR21",
+    }
+}
+
 /// Strict board identity & PCH GPIO pad guard.
 /// Refuses PCH GPIO power/reset writes on any laptop whose GPU SUBSYS, SBRG, or GNVS P1PE/P1RE
 /// pad IDs/polarities do not match the verified AORUS 17 XE4 mapping.
@@ -466,5 +516,51 @@ mod tests {
                 edge, b.lo, b.hi
             );
         }
+    }
+
+    #[test]
+    fn test_safe_fuse_diff_range_excludes_kfuse_keys() {
+        assert_eq!(FUSE_DIFF_START, 0x0082_0000);
+        assert_eq!(FUSE_DIFF_END_EXCL, 0x0082_5C00);
+        assert!(is_safe_fuse_diff_offset(0x0082_0000));
+        assert!(is_safe_fuse_diff_offset(0x0082_5800));
+        assert!(is_safe_fuse_diff_offset(0x0082_5BFC));
+        // KFUSE region (0x825C00..0x825FFF, including KFUSE_KEYS 0x825C0C) MUST be excluded
+        assert!(!is_safe_fuse_diff_offset(0x0082_5C00));
+        assert!(!is_safe_fuse_diff_offset(0x0082_5C0C));
+        assert!(!is_safe_fuse_diff_offset(0x0082_5FFC));
+        // Unaligned & out-of-range offsets rejected
+        assert!(!is_safe_fuse_diff_offset(0x0082_0002));
+        assert!(!is_safe_fuse_diff_offset(0x0081_FFFC));
+        assert!(is_badf_poison(0xBADF_5040));
+        assert!(is_badf_poison(0xBADF_510C));
+        assert!(!is_badf_poison(0x0000_0000));
+        assert!(!is_badf_poison(0xFFFF_FFFF));
+        assert!(is_hot_fuse_ctrl_offset(0x0082_0060));
+        assert!(is_hot_fuse_ctrl_offset(0x0082_0B7C));
+        assert!(is_hot_fuse_ctrl_offset(0x0082_1058));
+        assert!(!is_hot_fuse_ctrl_offset(0x0082_0760));
+        assert!(!is_hot_fuse_ctrl_offset(0x0082_5C0C));
+    }
+
+    #[test]
+    fn test_decode_fwsec_scratch21_codes() {
+        assert_eq!(decode_fwsec_scratch21(0x0000_0000), "OK(0x0000)");
+        assert_eq!(
+            decode_fwsec_scratch21(0x0000_00BA),
+            "ERR_0x00BA(AON_0x11839C_NEITHER_01_NOR_FF)"
+        );
+        assert_eq!(
+            decode_fwsec_scratch21(0x0000_02EF),
+            "ERR_0x02EF(SEC_MON_0x825800_BIT1_FUSE_SCPM)"
+        );
+        assert_eq!(
+            decode_fwsec_scratch21(0x0000_0213),
+            "ERR_0x0213(PRIV_SEC_EN_0x820434_ZERO)"
+        );
+        assert_eq!(
+            decode_fwsec_scratch21(0xABCD_02E9),
+            "ERR_0x02E9(SEC_MON_0x825800_BIT0)"
+        );
     }
 }
