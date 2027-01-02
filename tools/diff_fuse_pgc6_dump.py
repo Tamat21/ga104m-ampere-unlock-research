@@ -9,9 +9,27 @@ Supports:
 from __future__ import annotations
 
 import argparse
+import json
 import re
 import sys
 from pathlib import Path
+
+FWSEC_SCR21_CODES: dict[int, str] = {
+    0x0000: "OK(0x0000)",
+    0x00B3: "ERR_0x00B3(0x137090_BIT17_CLEAR)",
+    0x00B7: "ERR_0x00B7(PRE_HANDOFF_100CE0_1180F4_1FA800)",
+    0x00B8: "ERR_0x00B8(STAGE0_205C_CHECK)",
+    0x00BA: "ERR_0x00BA(AON_0x11839C_NEITHER_01_NOR_FF)",
+    0x00BB: "ERR_0x00BB(REG_0x1728_NONZERO)",
+    0x0213: "ERR_0x0213(PRIV_SEC_EN_0x820434_ZERO)",
+    0x02E9: "ERR_0x02E9(SEC_MON_0x825800_BIT0)",
+    0x02EF: "ERR_0x02EF(SEC_MON_0x825800_BIT1_FUSE_SCPM)",
+    0x02F0: "ERR_0x02F0(SEC_MON_0x825800_BIT2)",
+}
+
+
+def decode_fwsec_scr21(val: int) -> str:
+    return FWSEC_SCR21_CODES.get(val & 0xFFFF, f"UNKNOWN_SCR21(0x{val & 0xFFFF:04x})")
 
 KNOWN_REGS: dict[int, str] = {
     0x00820000: "FUSE_CTRL",
@@ -142,6 +160,46 @@ def diff_two_dumps(cold_text: str, target_text: str) -> list[tuple[str, int, int
     return entries
 
 
+def load_bar0_json(path: Path) -> dict[int, int]:
+    """Load desktop BAR0 JSON snapshots (e.g. nv-uefi-unlocker p47.json / shadow1.json)."""
+    raw = json.loads(path.read_text(encoding="utf-8", errors="replace"))
+    if isinstance(raw, dict):
+        for key in ("registers", "regs", "bar0", "dump"):
+            if isinstance(raw.get(key), dict):
+                raw = raw[key]
+                break
+    out: dict[int, int] = {}
+    if isinstance(raw, dict):
+        for k, v in raw.items():
+            try:
+                off = int(k, 16) if isinstance(k, str) else int(k)
+                val = int(v, 16) if isinstance(v, str) else int(v)
+                if 0x00820000 <= off < 0x00825C00 or 0x00118000 <= off < 0x00118400:
+                    out[off] = val
+            except (ValueError, TypeError):
+                continue
+    return out
+
+
+def diff_dump_against_json(dump_text: str, json_map: dict[int, int]) -> list[tuple[str, int, int, int, str]]:
+    entries: list[tuple[str, int, int, int, str]] = []
+    # Prefer DSOV0 tag if present, otherwise first available tag
+    for dom in ("FUSE", "PGC6"):
+        d_map = parse_window_tag(dump_text, dom, "DSOV0") or parse_window_tag(dump_text, dom)
+        lo, hi = (0x00820000, 0x00825C00) if dom == "FUSE" else (0x00118000, 0x00118400)
+        j_sub = {k: v for k, v in json_map.items() if lo <= k < hi}
+        for off in sorted(set(d_map) | set(j_sub)):
+            jv = j_sub.get(off, 0)
+            dv = d_map.get(off, 0)
+            if jv != dv:
+                if (jv & 0xFFFF0000) == 0xBADF0000 and (dv & 0xFFFF0000) != 0xBADF0000:
+                    kind = "UNLOCKED_VS_JSON"
+                else:
+                    kind = "DIFF_VS_JSON"
+                entries.append((dom, off, jv, dv, kind))
+    return entries
+
+
 def self_test() -> None:
     sample = """
   DIFF_FUSE 0x00820084: cold=0x00000001 -> dsov0=0x00000000 [CHANGED]
@@ -162,16 +220,32 @@ def self_test() -> None:
     gl_d = "  FUSE_WIN[DSOV0] 0x00820b7c = 0x00000001\n  PGC6_WIN[DSOV0] 0x00118234 = 0x00000001\n"
     two = diff_two_dumps(cold_d, gl_d)
     assert len(two) == 3, two
+
+    jdiff = diff_dump_against_json(gl_d, {0x00820B7C: 0xBADF5040, 0x00118234: 0x000003FF})
+    assert any(e[1] == 0x00820B7C and e[4] == "UNLOCKED_VS_JSON" for e in jdiff), jdiff
+    assert decode_fwsec_scr21(0x000000BA) == "ERR_0x00BA(AON_0x11839C_NEITHER_01_NOR_FF)"
+    assert decode_fwsec_scr21(0x000002EF) == "ERR_0x02EF(SEC_MON_0x825800_BIT1_FUSE_SCPM)"
     print("diff_fuse_pgc6_dump.py self-test PASSED")
 
 
 def main() -> int:
     ap = argparse.ArgumentParser(description="Analyze read-only NV_FUSE + PGC6 dumps from ga104m-preos-diag.")
     ap.add_argument("files", nargs="*", type=Path, help="1 live-diff dump ([Q]) or 2 baseline dumps ([D])")
+    ap.add_argument("--compare-json", type=Path, help="Compare a [D]/[Q] dump against a desktop BAR0 JSON baseline")
+    ap.add_argument("--fwsec-decode", type=str, help="Decode a PBUS_SW_SCRATCH[21] (0x1454) hex/dec value")
     ap.add_argument("--self-test", action="store_true", help="Run built-in unit tests")
     args = ap.parse_args()
     if args.self_test:
         self_test()
+        return 0
+    if args.fwsec_decode is not None:
+        v = int(args.fwsec_decode, 0)
+        print(f"0x{v:08x} -> {decode_fwsec_scr21(v)}")
+        return 0
+    if args.compare_json is not None and len(args.files) == 1:
+        dump_text = args.files[0].read_text(encoding="utf-8", errors="replace")
+        entries = diff_dump_against_json(dump_text, load_bar0_json(args.compare_json))
+        print(format_markdown_report(entries))
         return 0
     if len(args.files) == 1:
         entries = parse_live_diff(args.files[0].read_text(encoding="utf-8", errors="replace"))

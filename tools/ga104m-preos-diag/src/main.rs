@@ -21,9 +21,9 @@ use uefi::runtime::{self, ResetType};
 use uefi::{cstr16, guid, println, system, Char16, Guid};
 use ga104m_preos_diag::{
     decode_fwsec_scratch21, decode_v3_sig_index, is_badf_poison, is_floorsweep_tpc_reg,
-    is_safe_fuse_diff_offset, is_supported_aorus_pch_board, patch_fwsec_dmem_dmap, GlitchServo,
-    SoftBrownoutBracket, FUSE_ALL_PLMS, FUSE_DIFF_END_EXCL, FUSE_DIFF_START, PGC6_DIFF_END_EXCL,
-    PGC6_DIFF_START, TPC_CP_OFFS, TPC_DEF_OFFS,
+    is_hot_fuse_ctrl_offset, is_safe_fuse_diff_offset, is_supported_aorus_pch_board,
+    patch_fwsec_dmem_dmap, GlitchServo, SoftBrownoutBracket, FUSE_ALL_PLMS, FUSE_DIFF_END_EXCL,
+    FUSE_DIFF_START, PGC6_DIFF_END_EXCL, PGC6_DIFF_START, TPC_CP_OFFS, TPC_DEF_OFFS,
 };
 
 const ACPI2_GUID: Guid = guid!("8868e871-e4f1-11d3-bc22-0080c73c8881");
@@ -5839,7 +5839,7 @@ fn run_dsov0_readonly_window_diff(out: &mut String, gpu: &GpuFound, pch: &PchGpi
                     changed += 1;
                     "CHANGED"
                 };
-                if kind != "UNLOCKED_ZERO" {
+                if kind != "UNLOCKED_ZERO" || is_hot_fuse_ctrl_offset(off) {
                     let _ = writeln!(
                         out,
                         "  DIFF_FUSE 0x{:08x}: cold=0x{:08x} -> dsov0=0x{:08x} [{}]",
