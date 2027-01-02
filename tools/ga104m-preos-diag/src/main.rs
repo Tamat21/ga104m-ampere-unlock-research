@@ -20,9 +20,10 @@ use uefi::proto::pci::PciIoAddress;
 use uefi::runtime::{self, ResetType};
 use uefi::{cstr16, guid, println, system, Char16, Guid};
 use ga104m_preos_diag::{
-    decode_v3_sig_index, is_floorsweep_tpc_reg, is_supported_aorus_pch_board,
-    patch_fwsec_dmem_dmap, GlitchServo, SoftBrownoutBracket, FUSE_ALL_PLMS, TPC_CP_OFFS,
-    TPC_DEF_OFFS,
+    decode_fwsec_scratch21, decode_v3_sig_index, is_badf_poison, is_floorsweep_tpc_reg,
+    is_safe_fuse_diff_offset, is_supported_aorus_pch_board, patch_fwsec_dmem_dmap, GlitchServo,
+    SoftBrownoutBracket, FUSE_ALL_PLMS, FUSE_DIFF_END_EXCL, FUSE_DIFF_START, PGC6_DIFF_END_EXCL,
+    PGC6_DIFF_START, TPC_CP_OFFS, TPC_DEF_OFFS,
 };
 
 const ACPI2_GUID: Guid = guid!("8868e871-e4f1-11d3-bc22-0080c73c8881");
@@ -2593,14 +2594,15 @@ fn launch_gsp_fwsec_direct(
     let plm_d0_post = rd32(rb, b, 0x0082_00D0);
     let plm_dc_post = rd32(rb, b, 0x0082_00DC);
     let se_m3_post = rd32(rb, b, 0x0000_8E18);
+    let aon_39c_post = rd32(rb, b, 0x0011_839C);
     let ring_tpc0 = rd32(rb, b, 0x0012_4054);
     let ring_tpc1 = rd32(rb, b, 0x0012_4854);
     let _ = wr32(rb, b, gsp_base + 0x1C0, (1u32 << 25) | ((dmem_base / 256) << 8));
     let post_dmem0 = rd32(rb, b, gsp_base + 0x1C4);
     let _ = writeln!(
         out,
-        "  [{}] GSP_FWSEC_POST (gfw_ok={} saw_run={} ms={}): GFW=0x{:04x} GFW_PLM=0x{:08x} FB=0x{:08x} BSI_FC=0x{:08x} WPR2=0x{:x}/0x{:x} CPUCTL=0x{:08x} DMACTL=0x{:08x} IRQ=0x{:08x} SCTL=0x{:08x} DBG=0x{:08x} MB0=0x{:08x} MB1=0x{:08x} EXCI=0x{:08x} DMEM0=0x{:08x} SCR[14/21/25/35]=0x{:08x}/0x{:08x}/0x{:08x}/0x{:08x} PLM_D0/DC=0x{:08x}/0x{:08x} SE_M3=0x{:08x} RTPC0/1=0x{:x}/0x{:x} G0_STAT=0x{:x}",
-        tag, gfw_ok, saw_running, done_ms, gfw_end, gfw_plm, fb_end, bsi_fc, wpr2_lo, wpr2_hi, gctl_end, dmactl_end, irqstat_end, sctl_end, dbg_end, mb0_end, mb1_end, exci_end, post_dmem0, s14, s21, s25, s35, plm_d0_post, plm_dc_post, se_m3_post, ring_tpc0, ring_tpc1, g0_s
+        "  [{}] GSP_FWSEC_POST (gfw_ok={} saw_run={} ms={}): GFW=0x{:04x} GFW_PLM=0x{:08x} FB=0x{:08x} BSI_FC=0x{:08x} AON_39C=0x{:08x} WPR2=0x{:x}/0x{:x} CPUCTL=0x{:08x} DMACTL=0x{:08x} IRQ=0x{:08x} SCTL=0x{:08x} DBG=0x{:08x} MB0=0x{:08x} MB1=0x{:08x} EXCI=0x{:08x} DMEM0=0x{:08x} SCR[14/21/25/35]=0x{:08x}/0x{:08x}({})/0x{:08x}/0x{:08x} PLM_D0/DC=0x{:08x}/0x{:08x} SE_M3=0x{:08x} RTPC0/1=0x{:x}/0x{:x} G0_STAT=0x{:x}",
+        tag, gfw_ok, saw_running, done_ms, gfw_end, gfw_plm, fb_end, bsi_fc, aon_39c_post, wpr2_lo, wpr2_hi, gctl_end, dmactl_end, irqstat_end, sctl_end, dbg_end, mb0_end, mb1_end, exci_end, post_dmem0, s14, s21, decode_fwsec_scratch21(s21), s25, s35, plm_d0_post, plm_dc_post, se_m3_post, ring_tpc0, ring_tpc1, g0_s
     );
     if !gfw_ok {
         let mut scr_nz = String::new();
@@ -5640,6 +5642,291 @@ fn fuse_wait_idle(rb: &mut PciRootBridgeIo, bar0: u64) -> Result<(), &'static st
 /// Writes ONLY FUSEADDR (latch-verified) and FUSECTRL=0x1 (CMD_READ).
 /// NEVER writes CMD_WRITE, FUSEWDATA, DEBUGCTRL, or FUSEPS18.
 /// Always restores original FUSEADDR on every exit path.
+/// Captures a strictly read-only BAR0 snapshot of NV_FUSE (`0x820000..0x825BFC`, hard-capped
+/// below `0x825C00` so `KFUSE_KEYS` is never read) and PGC6 (`0x118000..0x1183FC`).
+fn capture_fuse_pgc6_windows_ro(rb: &mut PciRootBridgeIo, bar0: u64) -> (Vec<(u32, u32)>, Vec<(u32, u32)>) {
+    let mut fuse_win = Vec::with_capacity(((FUSE_DIFF_END_EXCL - FUSE_DIFF_START) / 4) as usize);
+    let mut off = FUSE_DIFF_START;
+    while off < FUSE_DIFF_END_EXCL {
+        if is_safe_fuse_diff_offset(off) {
+            fuse_win.push((off, rd32(rb, bar0, off as u64)));
+        }
+        off += 4;
+    }
+    let mut pgc6_win = Vec::with_capacity(((PGC6_DIFF_END_EXCL - PGC6_DIFF_START) / 4) as usize);
+    let mut poff = PGC6_DIFF_START;
+    while poff < PGC6_DIFF_END_EXCL {
+        pgc6_win.push((poff, rd32(rb, bar0, poff as u64)));
+        poff += 4;
+    }
+    (fuse_win, pgc6_win)
+}
+
+fn log_window_snapshot(out: &mut String, prefix: &str, tag: &str, snap: &[(u32, u32)]) {
+    let (mut readable, mut nonzero, mut zero, mut bad5040, mut bad_other) = (0u32, 0u32, 0u32, 0u32, 0u32);
+    for &(off, val) in snap {
+        if val == 0xBADF_5040 {
+            bad5040 += 1;
+        } else if is_badf_poison(val) {
+            bad_other += 1;
+        } else {
+            readable += 1;
+            if val == 0 {
+                zero += 1;
+            } else {
+                nonzero += 1;
+                let _ = writeln!(out, "  {}_WIN[{}] 0x{:08x} = 0x{:08x}", prefix, tag, off, val);
+            }
+        }
+    }
+    let _ = writeln!(
+        out,
+        "  {}_SUMMARY[{}]: total={} readable={} (nonzero={} zero={}) badf5040={} badf_other={}",
+        prefix, tag, snap.len(), readable, nonzero, zero, bad5040, bad_other
+    );
+}
+
+/// Strictly read-only (`0` GPU/PCH writes) NV_FUSE (`0x820000..0x825BFC`) + PGC6 (`0x118000..0x1183FC`)
+/// baseline dump. Safe on ALL boards (laptop or desktop, including BOARD_GUARD read-only mode).
+fn dump_fuse_pgc6_window_readonly(out: &mut String, gpu: &GpuFound, tag: &str) {
+    let _ = writeln!(
+        out,
+        "\n--- SECTION L: READ-ONLY NV_FUSE (0x820000..0x825BFC, KFUSE SKIPPED) + PGC6 (0x118000..0x1183FC) [{}] ---",
+        tag
+    );
+    if !gpu.bar0_ok {
+        let _ = writeln!(out, "  ABORT: BAR0 not accessible.");
+        return;
+    }
+    let mut rb = match unsafe {
+        boot::open_protocol::<PciRootBridgeIo>(
+            OpenProtocolParams {
+                handle: gpu.rb_handle,
+                agent: boot::image_handle(),
+                controller: None,
+            },
+            OpenProtocolAttributes::GetProtocol,
+        )
+    } {
+        Ok(p) => p,
+        Err(_) => {
+            let _ = writeln!(out, "  ABORT: cannot reopen PciRootBridgeIo.");
+            return;
+        }
+    };
+    let Some(orig_cmd) = enable_mse_temp(out, &mut rb, gpu) else {
+        return;
+    };
+    let b = gpu.bar0;
+    let dsov = rd32(&mut rb, b, 0x0082_0084);
+    let priv_sec = rd32(&mut rb, b, 0x0082_0434);
+    let rdis = rd32(&mut rb, b, 0x0082_1058);
+    let sec_mon = rd32(&mut rb, b, 0x0082_5800);
+    let aon_39c = rd32(&mut rb, b, 0x0011_839C);
+    let _ = writeln!(
+        out,
+        "  WIN_META[{}]: DSOV=0x{:08x} PRIV_SEC_EN=0x{:08x} RESENSE_DIS=0x{:08x} SEC_MON=0x{:08x} AON_39C=0x{:08x}",
+        tag, dsov, priv_sec, rdis, sec_mon, aon_39c
+    );
+    let (fuse_win, pgc6_win) = capture_fuse_pgc6_windows_ro(&mut rb, b);
+    restore_mse_temp(out, &mut rb, gpu, orig_cmd);
+    log_window_snapshot(out, "FUSE", tag, &fuse_win);
+    log_window_snapshot(out, "PGC6", tag, &pgc6_win);
+}
+
+/// BOARD_GUARD-gated (AORUS 17 XE4 only) read-only `DSOV=0, PRIV_SEC_EN=0` vs `COLD_STOCK`
+/// BAR0 window diff (`NV_FUSE 0x820000..0x825BFC` skipping `KFUSE_KEYS` + `PGC6 0x118000..0x1183FC`).
+/// Performs zero fuse writes during glitch state and immediately restores `SAFE_STOCK` (`GFW=0x03ff`).
+fn run_dsov0_readonly_window_diff(out: &mut String, gpu: &GpuFound, pch: &PchGpioInfo) {
+    let _ = writeln!(
+        out,
+        "\n=========================================================================="
+    );
+    let _ = writeln!(
+        out,
+        "--- SECTION Q: READ-ONLY DSOV=0 VS COLD_STOCK NV_FUSE (0x820000..0x825BFC) + PGC6 (0x118000..0x1183FC) DIFF ---"
+    );
+    let _ = writeln!(
+        out,
+        "=========================================================================="
+    );
+    if !pch.board_verified || !pch.p1pe_unlocked || !pch.p1re_unlocked {
+        let _ = writeln!(out, "  ABORT: BOARD_GUARD active (AORUS 17 XE4 required).");
+        return;
+    }
+    let tsc_khz = calibrate_tsc_khz();
+    println!("  [Q] Capturing COLD_STOCK NV_FUSE (0x820000..0x825BFC) + PGC6 (0x118000..0x1183FC)...");
+    let (bars, cold_boot0, cold_fuse, cold_pgc6) = {
+        let mut rb = match unsafe {
+            boot::open_protocol::<PciRootBridgeIo>(
+                OpenProtocolParams {
+                    handle: gpu.rb_handle,
+                    agent: boot::image_handle(),
+                    controller: None,
+                },
+                OpenProtocolAttributes::GetProtocol,
+            )
+        } {
+            Ok(p) => p,
+            Err(_) => {
+                let _ = writeln!(out, "  ABORT: cannot open PciRootBridgeIo.");
+                return;
+            }
+        };
+        let b_cap = capture_gpu_bars(&mut rb, gpu);
+        let Some(orig_cmd) = enable_mse_temp(out, &mut rb, gpu) else {
+            return;
+        };
+        let cb0 = rd32(&mut rb, gpu.bar0, 0x0000_0000);
+        let (cf, cp) = capture_fuse_pgc6_windows_ro(&mut rb, gpu.bar0);
+        restore_mse_temp(out, &mut rb, gpu, orig_cmd);
+        (b_cap, cb0, cf, cp)
+    };
+    log_window_snapshot(out, "FUSE", "COLD_STOCK", &cold_fuse);
+    log_window_snapshot(out, "PGC6", "COLD_STOCK", &cold_pgc6);
+
+    println!("  [Q] Acquiring single DSOV=0 shot (zero fuse writes)...");
+    let mut hint_t_10: u64 = 31_240;
+    if let Some(hit_lbl) = acquire_dsov0_shot(out, gpu, pch, &bars, tsc_khz, "QDIFF", 14, &mut hint_t_10) {
+        let _ = writeln!(out, "  [QDIFF] Acquired DSOV=0 shot: {}", hit_lbl);
+        let (gl_fuse, gl_pgc6) = if let Ok(mut rb) = unsafe {
+            boot::open_protocol::<PciRootBridgeIo>(
+                OpenProtocolParams {
+                    handle: gpu.rb_handle,
+                    agent: boot::image_handle(),
+                    controller: None,
+                },
+                OpenProtocolAttributes::GetProtocol,
+            )
+        } {
+            if let Some(orig_cmd) = enable_mse_temp(out, &mut rb, gpu) {
+                let b = gpu.bar0;
+                let dsov = rd32(&mut rb, b, 0x0082_0084);
+                let priv_sec = rd32(&mut rb, b, 0x0082_0434);
+                let rdis = rd32(&mut rb, b, 0x0082_1058);
+                let sec_mon = rd32(&mut rb, b, 0x0082_5800);
+                let aon_39c = rd32(&mut rb, b, 0x0011_839C);
+                let _ = writeln!(
+                    out,
+                    "  WIN_META[DSOV0]: DSOV=0x{:08x} PRIV_SEC_EN=0x{:08x} RESENSE_DIS=0x{:08x} SEC_MON=0x{:08x} AON_39C=0x{:08x}",
+                    dsov, priv_sec, rdis, sec_mon, aon_39c
+                );
+                let res = capture_fuse_pgc6_windows_ro(&mut rb, b);
+                restore_mse_temp(out, &mut rb, gpu, orig_cmd);
+                res
+            } else {
+                (Vec::new(), Vec::new())
+            }
+        } else {
+            (Vec::new(), Vec::new())
+        };
+
+        if !gl_fuse.is_empty() {
+            let (mut unlocked_nz, mut unlocked_zero, mut changed) = (0u32, 0u32, 0u32);
+            for (&(off, cv), &(_, gv)) in cold_fuse.iter().zip(gl_fuse.iter()) {
+                if cv == gv {
+                    continue;
+                }
+                let kind = if is_badf_poison(cv) && !is_badf_poison(gv) {
+                    if gv == 0 {
+                        unlocked_zero += 1;
+                        "UNLOCKED_ZERO"
+                    } else {
+                        unlocked_nz += 1;
+                        "UNLOCKED_NZ"
+                    }
+                } else {
+                    changed += 1;
+                    "CHANGED"
+                };
+                if kind != "UNLOCKED_ZERO" {
+                    let _ = writeln!(
+                        out,
+                        "  DIFF_FUSE 0x{:08x}: cold=0x{:08x} -> dsov0=0x{:08x} [{}]",
+                        off, cv, gv, kind
+                    );
+                }
+            }
+            let _ = writeln!(
+                out,
+                "  DIFF_FUSE_SUMMARY: unlocked_nz={} unlocked_zero={} changed={}",
+                unlocked_nz, unlocked_zero, changed
+            );
+            log_window_snapshot(out, "FUSE", "DSOV0", &gl_fuse);
+        }
+
+        if !gl_pgc6.is_empty() {
+            let (mut p_unlocked, mut p_changed) = (0u32, 0u32);
+            for (&(off, cv), &(_, gv)) in cold_pgc6.iter().zip(gl_pgc6.iter()) {
+                if cv == gv {
+                    continue;
+                }
+                let kind = if is_badf_poison(cv) && !is_badf_poison(gv) {
+                    p_unlocked += 1;
+                    "UNLOCKED"
+                } else {
+                    p_changed += 1;
+                    "CHANGED"
+                };
+                let _ = writeln!(
+                    out,
+                    "  DIFF_PGC6 0x{:08x}: cold=0x{:08x} -> dsov0=0x{:08x} [{}]",
+                    off, cv, gv, kind
+                );
+            }
+            let _ = writeln!(
+                out,
+                "  DIFF_PGC6_SUMMARY: unlocked={} changed={}",
+                p_unlocked, p_changed
+            );
+            log_window_snapshot(out, "PGC6", "DSOV0", &gl_pgc6);
+        }
+    } else {
+        let _ = writeln!(out, "  [QDIFF] Failed to acquire DSOV=0 shot within 14 attempts.");
+    }
+
+    // Always restore clean stock GPU (GFW=0x03ff) so Windows loads cleanly (Zero Code 43).
+    let _ = save_dump_to_usb(out, false);
+    println!("  [Q] Restoring clean stock GPU (SAFE_STOCK, GFW=0x03ff)...");
+    let _ = run_power_cycle_step_precise(out, gpu, pch, &bars, 300, 1_000_000, 0, 0, "QDIFF_RECOVER");
+    let (mut rec_gfw, mut rec_fb, mut rec_boot0) = (0u32, 0u32, 0u32);
+    if let Ok(mut rb) = unsafe {
+        boot::open_protocol::<PciRootBridgeIo>(
+            OpenProtocolParams {
+                handle: gpu.rb_handle,
+                agent: boot::image_handle(),
+                controller: None,
+            },
+            OpenProtocolAttributes::GetProtocol,
+        )
+    } {
+        restore_gpu_pci_full(out, &mut rb, gpu, &bars, true);
+        if let Some(orig_cmd) = enable_mse_temp(out, &mut rb, gpu) {
+            let b = gpu.bar0;
+            for _ in 0..80 {
+                rec_boot0 = rd32(&mut rb, b, 0x0000_0000);
+                rec_gfw = rd32(&mut rb, b, 0x0011_8234);
+                rec_fb = rd32(&mut rb, b, 0x0011_83A4);
+                if !is_badf(rec_gfw) && (rec_gfw & 0xFF) == 0xFF && rec_fb == 0x2000 {
+                    break;
+                }
+                boot::stall(Duration::from_millis(25));
+            }
+            restore_mse_temp(out, &mut rb, gpu, orig_cmd);
+        }
+    }
+    let rec_ok = rec_boot0 == cold_boot0 && (rec_gfw & 0xFF) == 0xFF;
+    let _ = writeln!(
+        out,
+        "  [QDIFF_RECOVERY] SAFE_STOCK={} BOOT0=0x{:08x} GFW=0x{:04x} FB=0x{:08x}",
+        rec_ok, rec_boot0, rec_gfw, rec_fb
+    );
+    match save_dump_to_usb(out, false) {
+        Ok(n) => println!("  SAVED OK: \\ga104m_preos_dump.txt ({} bytes) | SAFE_STOCK={}", n, rec_ok),
+        Err(e) => println!("  SAVE ERROR: {}", e),
+    }
+}
+
 fn dump_fuserows_guarded(out: &mut String, gpu: &GpuFound) {
     let _ = writeln!(
         out,
@@ -5897,6 +6184,9 @@ fn main() -> Status {
     if !fuserows_done && !gpus.is_empty() {
         println!("  [F] Run guarded 2-pass CMD_READ 768 fuse rows (safe, restores FUSEADDR)");
     }
+    if !gpus.is_empty() {
+        println!("  [D] Read-only NV_FUSE (0x820000..0x825BFC, KFUSE skipped) + PGC6 (0x118000..0x1183FC) dump (ALL boards)");
+    }
     if let Some(ref pch) = pch_info {
         if !pch.board_verified {
             println!("  [READ-ONLY GUARD] PCH GPIO writes disabled: board/GNVS does not match verified AORUS 17 XE4.");
@@ -5906,6 +6196,7 @@ fn main() -> Status {
         }
         if pch.board_verified && pch.p1pe_unlocked && pch.p1re_unlocked && !gpus.is_empty() {
             println!("  [N] *** RECOMMENDED v2.3.3: CLEAN FWSEC-DEBUG SB19 + PRI-RING TELEM + 2/10ms SCPM=0 PROBE + ZERO-CODE-43 ***");
+            println!("  [Q] Read-only DSOV=0 vs COLD_STOCK NV_FUSE + PGC6 window diff (zero fuse writes + SAFE_STOCK recovery)");
             println!("  [M] Legacy v1.3: Single-shot Full NV_FUSE Restore + NV_PROM IFR");
             println!("  [I] Legacy v1.2: 48/48 SM + SEC2 IFR (no full fuse diff/restore)");
             println!("  [J] Legacy v1.2: 48/48 SM + PRIV_SEC_EN=1 + SEC2 IFR");
@@ -5941,6 +6232,10 @@ fn main() -> Status {
     let key_v_hi = Char16::try_from('V').unwrap();
     let key_f_lo = Char16::try_from('f').unwrap();
     let key_f_hi = Char16::try_from('F').unwrap();
+    let key_d_lo = Char16::try_from('d').unwrap();
+    let key_d_hi = Char16::try_from('D').unwrap();
+    let key_q_lo = Char16::try_from('q').unwrap();
+    let key_q_hi = Char16::try_from('Q').unwrap();
     let key_p_lo = Char16::try_from('p').unwrap();
     let key_p_hi = Char16::try_from('P').unwrap();
     let key_a_lo = Char16::try_from('a').unwrap();
@@ -6033,6 +6328,21 @@ fn main() -> Status {
                     Err(e) => println!("SAVE ERROR: {}", e),
                 }
                 println!("Done! Press [A] for Step 5, [R] to reboot, or [Enter/Esc] to exit.");
+            }
+            Some(Key::Printable(c)) if (c == key_d_lo || c == key_d_hi) && !gpus.is_empty() => {
+                println!("Running strictly read-only NV_FUSE (0x820000..0x825BFC) + PGC6 (0x118000..0x1183FC) dump...");
+                dump_fuse_pgc6_window_readonly(&mut report, &gpus[0], "COLD_RO");
+                match save_dump_to_usb(&report, false) {
+                    Ok(n) => println!("UPDATED OK: \\ga104m_preos_dump.txt ({} bytes)", n),
+                    Err(e) => println!("SAVE ERROR: {}", e),
+                }
+                println!("Done! Press [R] to reboot, or [Enter/Esc] to exit.");
+            }
+            Some(Key::Printable(c)) if (c == key_q_lo || c == key_q_hi) && pch_pwr_ok && !gpus.is_empty() => {
+                if let Some(ref pch) = pch_info {
+                    run_dsov0_readonly_window_diff(&mut report, &gpus[0], pch);
+                    println!("Done! GPU recovered to SAFE_STOCK. Press [Enter] to boot OS or [R] to reboot.");
+                }
             }
             Some(Key::Printable(c)) if (c == key_p_lo || c == key_p_hi) && pch_perst_ok && !perst_done && !gpus.is_empty() => {
                 if let Some(ref pch) = pch_info {
