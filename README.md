@@ -121,3 +121,14 @@ Captured before Windows / `nvlddmkm.sys` boots (`0` GPU writes for Sections A–
 All experiments and code in this repository are **100% volatile** (`CMD_READ` only, zero `CMD_WRITE` / `FUSEWDATA` / `0x82000C`, zero SPI flash writes, never reads `KFUSE_KEYS 0x825C0C`). Starting in `v2.3.2` (and hardened at key dispatch in `v2.3.3`), `ga104m-preos-diag` enforces a strict `BOARD_GUARD` (`SUBSYS 1458:79AD` + verified `SBRG`/`P1PE`/`P1RE` GNVS) and drops to read-only mode on any other laptop board.
 
 **Community Credits:** Thanks to `@physicsdolphin` (`nv-uefi-unlocker` `cmp_fuse_core.rs` non-contiguous GA10x TPC map & `tx_fwsec.rs` `FBIF_TRANSCFG` reference), `@Aubrey3281` (`90hx-vfi` `ga102_fuse_map.json` `*_DEBUG_DIS` offsets), `@Unbistrackted` (`nv-uefi-unlocker#169` & `#479` GA102 `FWSEC 0x3002 / 0x3aeb..0x3d63` PRI-ring decode & SE mutex `0x8e18`), `@DanielVfjjj` (`#567` Clevo `HM770` `AD107GL.EFI v0.5.0` POR telemetry), `@Algis123-prog` (`#505` AERO 15 XC), `@tangchi-coder` (Issue `#2` NUC X15), `@Mei-Sakura` (Issue `#1` MSI GP76 Leopard `GO_UNLOCKED`), `@nima3333` (Issue `#1` Alienware m15 R5 AMD Ryzen power-glitch & `PPRIV`/`GPCCS` data), `@Alfredhex` (Issue `#1` & `nv-uefi-unlocker#638` desktop GA104 `2487` Chain-1 map, `PPRIV` dual-indexing & VRM/PWM-VID audit), `@OrbisElegy` (`#479` ASUS EC-mediated GPIO safety finding), and `@mkleinman64` (`ga104-readonly-diagnostics`).
+
+---
+
+## Related Hardware & Reverse Engineering Projects
+
+| Project | Focus | Verified Result |
+| :--- | :--- | :--- |
+| **[tu104-gpc0-software-unlock](https://github.com/Tamat21/tu104-gpc0-software-unlock)** | Pure-software volatile whole-GPC0 unlock on NVIDIA Turing `TU104` (Two-Pass PCIe FLR, merged in `nv-uefi-unlocker v2.3.0-rc7`) | RTX 2060: `30 → 44 SM` (`2,816 CUDA`, `+46.7%`), `2× Tensor` |
+| **[ga104m-ampere-unlock-research](https://github.com/Tamat21/ga104m-ampere-unlock-research)** | Zero-solder PCH GPIO power-glitch, volatile `46 → 48 SM` unlock & PL3 `GSP FWSEC` PIO execution on Ampere `GA104M` | RTX 3070 Ti Laptop: `DSOV=0`, `48/48 SM` (`6,144 CUDA`), Zero-Code-43 Rust UEFI tool |
+| **[nv-ssdiag-analyzer](https://github.com/Tamat21/nv-ssdiag-analyzer)** ([Live App](https://tamat21.github.io/nv-ssdiag-analyzer/)) | 100% client-side `ssdiag.txt` & `loader.log` analyzer, interactive `GPC × TPC` die map, safe `tx.ini` generator & privacy sanitizer | Turing / Ampere / Ada / Blackwell (`684` logs verified) |
+| **[nvme-hidden-bottlenecks-unlock](https://github.com/Tamat21/nvme-hidden-bottlenecks-unlock)** ([v1.0.0](https://github.com/Tamat21/nvme-hidden-bottlenecks-unlock/releases)) | Zero-BIOS-flash UEFI PCIe `MPS 128B → 256B` auto-unlocker (Intel/AMD), Win11 native `nvmedisk.sys` & modded Solidigm driver RE audit | `+332 MB/s` Seq Read, `+30–171%` 4K IOPS, `−50%` CPU |
